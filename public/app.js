@@ -12,6 +12,10 @@
   };
 
   const state = {
+    mode: 'p2p',
+    livekitUrl: null,
+    maxPeers: 20,
+    lkRoom: null,
     roomId: null,
     selfPeerId: null,
     displayName: localStorage.getItem('sozvon_name') || '',
@@ -118,13 +122,34 @@
       const res = await fetch('/api/config');
       if (res.ok) {
         const data = await res.json();
+        if (data.mode === 'livekit' && data.livekitUrl && window.LivekitClient) {
+          state.mode = 'livekit';
+          state.livekitUrl = data.livekitUrl;
+        } else {
+          state.mode = 'p2p';
+        }
+        if (Number(data.maxPeers) > 0) {
+          state.maxPeers = Number(data.maxPeers);
+        }
         if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
           state.iceServers = data.iceServers;
         }
       }
     } catch {
-      // Fallback to default Google STUN
+      // Fallback to default Google STUN / P2P
     }
+    const brandSub = $('brand-sub');
+    const heroMax = $('hero-max-peers');
+    const factMax = $('fact-max-peers');
+    const callMax = $('call-max-peers');
+    if (brandSub) {
+      brandSub.textContent = state.mode === 'livekit'
+        ? 'Бесплатно · Без VPN · LiveKit SFU'
+        : 'Бесплатно · Без VPN · P2P';
+    }
+    if (heroMax) heroMax.textContent = String(state.maxPeers);
+    if (factMax) factMax.textContent = `До ${state.maxPeers} участников в комнате`;
+    if (callMax) callMax.textContent = String(state.maxPeers);
   }
 
   async function fetchRoomOccupancy(roomId) {
@@ -133,6 +158,11 @@
     const joinBtn = $('btn-join-call');
     errorEl.hidden = true;
     joinBtn.disabled = false;
+
+    if (state.mode === 'livekit') {
+      occupancy.textContent = `Комната готова — до ${state.maxPeers} участников (LiveKit SFU).`;
+      return;
+    }
 
     try {
       const res = await fetch(`/api/rooms/${roomId}`);
@@ -277,6 +307,15 @@
   }
 
   function sendWs(payload) {
+    if (state.mode === 'livekit' && state.lkRoom && state.lkRoom.localParticipant) {
+      try {
+        const bytes = new TextEncoder().encode(JSON.stringify(payload));
+        state.lkRoom.localParticipant.publishData(bytes, { reliable: true }).catch(() => {});
+      } catch {
+        // ignore
+      }
+      return;
+    }
     if (state.ws && state.ws.readyState === WebSocket.OPEN) {
       state.ws.send(JSON.stringify(payload));
     }
@@ -630,29 +669,47 @@
     }
   }
 
-  function toggleMic() {
+  async function toggleMic() {
     if (!state.hasAudioTrack) {
       showToast('Микрофон не подключён');
       return;
     }
     state.micEnabled = !state.micEnabled;
-    state.localStream.getAudioTracks().forEach((t) => {
-      t.enabled = state.micEnabled;
-    });
+    if (state.mode === 'livekit' && state.lkRoom && state.lkRoom.localParticipant) {
+      try {
+        await state.lkRoom.localParticipant.setMicrophoneEnabled(state.micEnabled);
+      } catch {
+        // fallback to track toggle
+      }
+    }
+    if (state.localStream) {
+      state.localStream.getAudioTracks().forEach((t) => {
+        t.enabled = state.micEnabled;
+      });
+    }
     updateMediaButtons();
     refreshTile('local');
     sendMediaState();
   }
 
-  function toggleCam() {
+  async function toggleCam() {
     if (!state.hasVideoTrack) {
       showToast('Камера не подключена');
       return;
     }
     state.camEnabled = !state.camEnabled;
-    state.localStream.getVideoTracks().forEach((t) => {
-      t.enabled = state.camEnabled;
-    });
+    if (state.mode === 'livekit' && state.lkRoom && state.lkRoom.localParticipant) {
+      try {
+        await state.lkRoom.localParticipant.setCameraEnabled(state.camEnabled);
+      } catch {
+        // fallback to track toggle
+      }
+    }
+    if (state.localStream) {
+      state.localStream.getVideoTracks().forEach((t) => {
+        t.enabled = state.camEnabled;
+      });
+    }
     updateMediaButtons();
     refreshTile('local');
     sendMediaState();
@@ -670,6 +727,20 @@
   }
 
   async function toggleScreenShare() {
+    if (state.mode === 'livekit' && state.lkRoom && state.lkRoom.localParticipant) {
+      const next = !state.screenSharing;
+      try {
+        await state.lkRoom.localParticipant.setScreenShareEnabled(next);
+        state.screenSharing = next;
+        updateMediaButtons();
+        refreshTile('local');
+        sendMediaState();
+      } catch {
+        showToast(next ? 'Показ экрана отменён' : 'Не удалось остановить показ экрана');
+      }
+      return;
+    }
+
     if (state.screenSharing) {
       await stopScreenShare();
       return;
@@ -716,7 +787,7 @@
   function updateStageLayout() {
     const stage = $('video-stage');
     const count = 1 + state.peers.size;
-    stage.dataset.count = String(Math.min(count, 4));
+    stage.dataset.count = count <= 4 ? String(count) : 'many';
     $('call-peer-count').textContent = String(count);
   }
 
@@ -800,10 +871,12 @@
     const peer = state.peers.get(peerId);
     if (!peer) return;
     disconnectAudioSourceForRecording(peerId);
-    try {
-      peer.pc.close();
-    } catch {
-      // ignore
+    if (peer.pc) {
+      try {
+        peer.pc.close();
+      } catch {
+        // ignore
+      }
     }
     state.peers.delete(peerId);
     const tile = document.getElementById(`tile-${peerId}`);
@@ -1005,6 +1078,203 @@
     }
   }
 
+  function syncLkPeerState(participant) {
+    const id = participant.identity;
+    let peer = state.peers.get(id);
+    if (!peer) {
+      peer = {
+        id,
+        name: participant.name || 'Гость',
+        state: {
+          mic: Boolean(participant.isMicrophoneEnabled),
+          cam: Boolean(participant.isCameraEnabled),
+          screen: Boolean(participant.isScreenShareEnabled),
+          recording: false,
+        },
+        pc: null,
+        stream: new MediaStream(),
+        pendingIce: [],
+        makingOffer: false,
+        ignoreOffer: false,
+        isPolite: false,
+      };
+      state.peers.set(id, peer);
+      const stage = $('video-stage');
+      stage.appendChild(createTileElement(id, peer.name, false));
+      updateStageLayout();
+    } else {
+      peer.name = participant.name || peer.name;
+      peer.state.mic = Boolean(participant.isMicrophoneEnabled);
+      peer.state.cam = Boolean(participant.isCameraEnabled);
+      peer.state.screen = Boolean(participant.isScreenShareEnabled);
+    }
+    refreshTile(id);
+    updateRecordingIndicator();
+    return peer;
+  }
+
+  function attachLkRemoteTrack(track, publication, participant) {
+    const peer = syncLkPeerState(participant);
+    if (!track || !track.mediaStreamTrack) return;
+    if (track.kind === 'video') {
+      peer.stream.getVideoTracks().forEach((t) => peer.stream.removeTrack(t));
+      peer.stream.addTrack(track.mediaStreamTrack);
+      peer.state.screen = publication.source === window.LivekitClient.Track.Source.ScreenShare;
+      peer.state.cam = true;
+    } else if (track.kind === 'audio') {
+      peer.stream.getAudioTracks().forEach((t) => peer.stream.removeTrack(t));
+      peer.stream.addTrack(track.mediaStreamTrack);
+      connectAudioSourceForRecording(peer.id, peer.stream);
+      peer.state.mic = !publication.isMuted;
+    }
+    refreshTile(peer.id);
+  }
+
+  function detachLkRemoteTrack(track, publication, participant) {
+    const peer = state.peers.get(participant.identity);
+    if (!peer || !track || !track.mediaStreamTrack) return;
+    peer.stream.removeTrack(track.mediaStreamTrack);
+    if (track.kind === 'video') {
+      if (publication.source === window.LivekitClient.Track.Source.ScreenShare) {
+        peer.state.screen = false;
+      } else {
+        peer.state.cam = false;
+      }
+    } else if (track.kind === 'audio') {
+      disconnectAudioSourceForRecording(peer.id);
+      peer.state.mic = false;
+    }
+    refreshTile(peer.id);
+  }
+
+  async function enterLivekitCall() {
+    const LK = window.LivekitClient;
+    let tokenData;
+    try {
+      const res = await fetch('/api/livekit/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: state.roomId, name: state.displayName }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Не удалось получить доступ к комнате');
+      }
+      tokenData = await res.json();
+    } catch (err) {
+      setBanner(err.message || 'Ошибка подключения к медиа-серверу.');
+      return;
+    }
+
+    state.selfPeerId = tokenData.identity;
+    const room = new LK.Room({
+      adaptiveStream: true,
+      dynacast: true,
+    });
+    state.lkRoom = room;
+
+    room.on(LK.RoomEvent.ParticipantConnected, (p) => {
+      syncLkPeerState(p);
+      showToast(`${p.name || 'Участник'} подключился`);
+    });
+
+    room.on(LK.RoomEvent.ParticipantDisconnected, (p) => {
+      removePeer(p.identity);
+    });
+
+    room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
+      attachLkRemoteTrack(track, pub, p);
+    });
+
+    room.on(LK.RoomEvent.TrackUnsubscribed, (track, pub, p) => {
+      detachLkRemoteTrack(track, pub, p);
+    });
+
+    room.on(LK.RoomEvent.TrackMuted, (_pub, p) => {
+      if (p.identity !== state.selfPeerId) syncLkPeerState(p);
+    });
+
+    room.on(LK.RoomEvent.TrackUnmuted, (_pub, p) => {
+      if (p.identity !== state.selfPeerId) syncLkPeerState(p);
+    });
+
+    room.on(LK.RoomEvent.LocalTrackUnpublished, (pub) => {
+      if (pub.source === LK.Track.Source.ScreenShare) {
+        state.screenSharing = false;
+        updateMediaButtons();
+        refreshTile('local');
+        sendMediaState();
+      }
+    });
+
+    room.on(LK.RoomEvent.DataReceived, (payload, participant) => {
+      if (!participant || participant.identity === state.selfPeerId) return;
+      let msg;
+      try {
+        msg = JSON.parse(new TextDecoder().decode(payload));
+      } catch {
+        return;
+      }
+      if (msg.type === 'chat' && msg.text) {
+        appendChatMessage({
+          peerId: participant.identity,
+          name: participant.name || msg.name || 'Гость',
+          text: String(msg.text).slice(0, 500),
+          ts: msg.ts || Date.now(),
+        });
+      } else if (msg.type === 'state' && msg.state) {
+        const peer = syncLkPeerState(participant);
+        peer.state.recording = Boolean(msg.state.recording);
+        updateRecordingIndicator();
+      }
+    });
+
+    room.on(LK.RoomEvent.Disconnected, () => {
+      if (state.lkRoom === room) {
+        setBanner('Соединение с комнатой прервано. Обновите страницу, чтобы переподключиться.');
+      }
+    });
+
+    try {
+      await room.connect(tokenData.url, tokenData.token);
+    } catch {
+      setBanner('Не удалось подключиться к медиа-серверу. Проверьте сеть и обновите страницу.');
+      return;
+    }
+
+    // Sync participants already in the room
+    for (const p of room.remoteParticipants.values()) {
+      syncLkPeerState(p);
+      for (const pub of p.trackPublications.values()) {
+        if (pub.isSubscribed && pub.track) {
+          attachLkRemoteTrack(pub.track, pub, p);
+        }
+      }
+    }
+
+    // Publish local tracks
+    if (state.localStream) {
+      const audioTrack = state.localStream.getAudioTracks()[0];
+      const videoTrack = state.localStream.getVideoTracks()[0];
+      if (audioTrack) {
+        try {
+          await room.localParticipant.publishTrack(audioTrack, { name: 'mic', source: LK.Track.Source.Microphone });
+          if (!state.micEnabled) await room.localParticipant.setMicrophoneEnabled(false);
+        } catch {
+          // ignore
+        }
+      }
+      if (videoTrack) {
+        try {
+          await room.localParticipant.publishTrack(videoTrack, { name: 'cam', source: LK.Track.Source.Camera });
+          if (!state.camEnabled) await room.localParticipant.setCameraEnabled(false);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   function enterCall() {
     const nameInput = $('input-display-name').value.trim();
     state.displayName = nameInput || 'Гость';
@@ -1028,6 +1298,11 @@
 
     showView('call');
     startTimer();
+
+    if (state.mode === 'livekit') {
+      enterLivekitCall();
+      return;
+    }
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
@@ -1110,6 +1385,15 @@
   function leaveCall(returnToLobby = true) {
     stopRecording();
     stopTimer();
+    const lkRoom = state.lkRoom;
+    state.lkRoom = null;
+    if (lkRoom) {
+      try {
+        lkRoom.disconnect();
+      } catch {
+        // ignore
+      }
+    }
     const ws = state.ws;
     state.ws = null;
     if (ws) {
@@ -1202,7 +1486,19 @@
     const input = $('input-chat');
     const text = input.value.trim();
     if (!text) return;
-    sendWs({ type: 'chat', text });
+    if (state.mode === 'livekit') {
+      const msg = {
+        type: 'chat',
+        peerId: state.selfPeerId,
+        name: state.displayName,
+        text,
+        ts: Date.now(),
+      };
+      appendChatMessage(msg);
+      sendWs(msg);
+    } else {
+      sendWs({ type: 'chat', text });
+    }
     input.value = '';
   });
 

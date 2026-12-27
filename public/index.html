@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f7f6f2" />
   <title>Созвон по ссылке — Сергей Малинкин</title>
   <link rel="icon" href="https://malinkin.pro/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=3" />
+  <link rel="stylesheet" href="/styles.css?v=4" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -105,7 +105,7 @@
             <path class="mark-cursor" d="M 66.30 30.00 L 76.80 30.00 L 81.30 20.00 L 70.80 20.00 Z" />
           </svg>
         </span>
-        <span class="brand-text">Созвон по ссылке<small>Бесплатно · Без VPN · P2P</small></span>
+        <span class="brand-text">Созвон по ссылке<small id="brand-sub">Бесплатно · Без VPN · LiveKit SFU</small></span>
       </a>
       <a class="nav-back" href="https://malinkin.pro/projects/#sozvon-web">Все проекты <span aria-hidden="true">↗</span></a>
     </header>
@@ -113,7 +113,7 @@
     <section class="home-stage">
       <div class="home-copy">
         <h1>Видеозвонок <br>в один клик <em>по ссылке.</em></h1>
-        <p class="lead">Создайте комнату и отправьте ссылку собеседнику. Видео и звук идут напрямую между браузерами — до 4 человек, без регистрации и без VPN.</p>
+        <p class="lead">Создайте комнату и отправьте ссылку собеседнику. Работает в браузере через свой сервер в Москве — до <span id="hero-max-peers">20</span> человек, без регистрации и без VPN.</p>
 
         <div class="home-actions">
           <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
@@ -140,8 +140,8 @@
         <p id="home-error" class="inline-error" role="alert" hidden></p>
 
         <ul class="home-facts">
-          <li>1-на-1 или до 4 участников</li>
-          <li>Показ экрана и встроенный чат</li>
+          <li id="fact-max-peers">До 20 участников в комнате</li>
+          <li>Показ экрана, чат и запись .webm</li>
           <li>Работает на компьютере и телефоне</li>
         </ul>
       </div>
@@ -232,7 +232,7 @@
         </span>
         <span class="topbar-stat">
           <svg class="icon"><use href="#i-users"/></svg>
-          <span id="call-peer-count">1</span>/4
+          <span id="call-peer-count">1</span>/<span id="call-max-peers">20</span>
         </span>
         <span id="call-timer" class="topbar-stat tabular">00:00</span>
       </div>
@@ -301,6 +301,7 @@
     </footer>
   </div>
 
-  <script src="/app.js?v=3"></script>
+  <script src="/vendor/livekit-client.umd.min.js"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>

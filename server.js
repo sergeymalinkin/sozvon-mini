@@ -7,11 +7,69 @@ const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = Number(process.env.PORT || 8080);
-const MAX_PEERS_PER_ROOM = 4;
+const LIVEKIT_API_KEY = (process.env.LIVEKIT_API_KEY || '').trim();
+const LIVEKIT_API_SECRET = (process.env.LIVEKIT_API_SECRET || '').trim();
+const LIVEKIT_URL = (process.env.LIVEKIT_URL || '').trim();
+const LIVEKIT_ENABLED = Boolean(LIVEKIT_API_KEY && LIVEKIT_API_SECRET && LIVEKIT_URL);
+const MAX_PEERS_PER_ROOM = Number(process.env.MAX_PEERS_PER_ROOM || (LIVEKIT_ENABLED ? 20 : 4));
 const ROOM_ID_RE = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
 const MAX_NAME_LEN = 40;
 const MAX_CHAT_LEN = 500;
 const HEARTBEAT_MS = 25000;
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQ = 40;
+
+const rateBuckets = new Map();
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  let bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.ts > RATE_WINDOW_MS) {
+    bucket = { count: 0, ts: now };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count <= RATE_MAX_REQ;
+}
+
+function base64Url(input) {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function createLivekitToken({ roomId, identity, name }) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = base64Url(
+    JSON.stringify({
+      iss: LIVEKIT_API_KEY,
+      sub: identity,
+      jti: identity,
+      name,
+      nbf: now - 5,
+      exp: now + 6 * 3600,
+      video: {
+        roomJoin: true,
+        room: roomId,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: true,
+      },
+    })
+  );
+  const signature = crypto
+    .createHmac('sha256', LIVEKIT_API_SECRET)
+    .update(`${header}.${payload}`)
+    .digest('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  return `${header}.${payload}.${signature}`;
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -95,22 +153,61 @@ function totalPeersCount() {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, rooms: rooms.size, peers: totalPeersCount() });
+  res.json({
+    ok: true,
+    mode: LIVEKIT_ENABLED ? 'livekit' : 'p2p',
+    maxPeers: MAX_PEERS_PER_ROOM,
+    rooms: rooms.size,
+    peers: totalPeersCount(),
+  });
 });
 
 app.get('/api/config', (_req, res) => {
   res.json({
+    mode: LIVEKIT_ENABLED ? 'livekit' : 'p2p',
+    livekitUrl: LIVEKIT_ENABLED ? LIVEKIT_URL : null,
     maxPeers: MAX_PEERS_PER_ROOM,
     iceServers: getIceServers(),
   });
 });
 
-app.post('/api/rooms', (_req, res) => {
+app.post('/api/rooms', (req, res) => {
+  if (!checkRateLimit(req.headers['x-forwarded-for'] || req.socket.remoteAddress)) {
+    res.status(429).json({ error: 'Слишком много запросов. Подождите минуту.' });
+    return;
+  }
   let id = generateRoomId();
   while (rooms.has(id)) {
     id = generateRoomId();
   }
   res.status(201).json({ id, url: `/r/${id}`, maxPeers: MAX_PEERS_PER_ROOM });
+});
+
+app.post('/api/livekit/token', (req, res) => {
+  if (!LIVEKIT_ENABLED) {
+    res.status(404).json({ error: 'LiveKit не настроен на этом сервере' });
+    return;
+  }
+  if (!checkRateLimit(req.headers['x-forwarded-for'] || req.socket.remoteAddress)) {
+    res.status(429).json({ error: 'Слишком много запросов. Подождите минуту.' });
+    return;
+  }
+  const roomId = normalizeRoomId(req.body?.roomId);
+  if (!ROOM_ID_RE.test(roomId)) {
+    res.status(400).json({ error: 'Некорректный код комнаты' });
+    return;
+  }
+  const name = sanitizeText(req.body?.name, MAX_NAME_LEN) || 'Гость';
+  const identity = `p-${crypto.randomBytes(6).toString('hex')}`;
+  const token = createLivekitToken({ roomId, identity, name });
+  res.json({
+    url: LIVEKIT_URL,
+    token,
+    identity,
+    name,
+    roomId,
+    maxPeers: MAX_PEERS_PER_ROOM,
+  });
 });
 
 app.get('/api/rooms/:id', (req, res) => {

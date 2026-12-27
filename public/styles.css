@@ -713,6 +713,14 @@ input[type="text"]:focus {
   grid-auto-rows: minmax(0, 1fr);
 }
 
+.video-stage[data-count="many"] {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: start;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
 .video-tile {
   position: relative;
   width: 100%;
