@@ -10,7 +10,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -108,10 +108,11 @@
     </div>
     <p id="rec-ready-meta" class="rec-ready-meta">Файл готов к сохранению.</p>
     <p id="rec-ready-status" class="rec-ready-status" hidden></p>
-    <p class="rec-ready-hint">В браузере файл попадает в папку <strong>Загрузки (Downloads)</strong>. На телефоне удобнее сразу отправить его себе в Telegram или «Мои файлы».</p>
+    <video id="rec-preview-video" class="rec-preview-video" controls playsinline hidden></video>
+    <p class="rec-ready-hint">В приложении файл уже сохранён в папку <strong>Загрузки (Downloads)</strong>.</p>
     <div class="rec-ready-actions">
-      <button id="btn-rec-download" class="btn btn-primary btn-sm" type="button">Сохранить файл</button>
-      <button id="btn-rec-open" class="btn btn-secondary btn-sm" type="button" hidden>Открыть папку «Загрузки»</button>
+      <button id="btn-rec-open" class="btn btn-primary btn-sm" type="button" hidden>Открыть запись</button>
+      <button id="btn-rec-download" class="btn btn-secondary btn-sm" type="button">Сохранить файл</button>
       <button id="btn-rec-share" class="btn btn-secondary btn-sm" type="button" hidden>Поделиться</button>
     </div>
   </div>
@@ -338,6 +339,6 @@
   </div>
 
   <script src="/vendor/livekit-client.umd.min.js"></script>
-  <script src="/app.js?v=11"></script>
+  <script src="/app.js?v=12"></script>
 </body>
 </html>

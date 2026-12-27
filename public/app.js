@@ -89,20 +89,24 @@
           const resp = String(window.SozvonAndroid.saveBase64File(b64, filename, blob.type || 'video/webm') || '');
           if (resp.startsWith('OK:')) {
             lastSavedUri = resp.slice(3);
-            setRecCardStatus(`Готово! Файл сохранён в папку «Загрузки (Downloads)»: ${filename}`);
+            setRecCardStatus(`Сохранено в папку «Загрузки (Downloads)».`);
+            if (dlBtn) dlBtn.hidden = true;
             if (openBtn) {
               openBtn.textContent = 'Открыть запись';
               openBtn.hidden = false;
             }
           } else {
             setRecCardStatus(`Ошибка сохранения (${resp || 'неизвестно'}). Попробуйте «Поделиться».`, true);
+            if (dlBtn) {
+              dlBtn.disabled = false;
+              dlBtn.textContent = 'Попробовать снова';
+            }
           }
         } catch (err) {
           setRecCardStatus(`Ошибка сохранения: ${err?.message || 'попробуйте «Поделиться»'}`, true);
-        } finally {
           if (dlBtn) {
             dlBtn.disabled = false;
-            dlBtn.textContent = 'Сохранить ещё раз';
+            dlBtn.textContent = 'Попробовать снова';
           }
         }
       };
@@ -127,15 +131,21 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       setRecCardStatus(`Файл отправлен в «Загрузки» браузера: ${filename}`);
+      if (dlBtn) dlBtn.hidden = true;
+      if (openBtn) {
+        openBtn.textContent = 'Посмотреть запись';
+        openBtn.hidden = false;
+      }
     } catch (err) {
       setRecCardStatus(`Не удалось скачать автоматически: ${err?.message || 'ошибка'}`, true);
-    } finally {
       if (dlBtn) {
         dlBtn.disabled = false;
-        dlBtn.textContent = 'Сохранить ещё раз';
+        dlBtn.textContent = 'Сохранить файл';
       }
     }
   }
+
+  let previewBlobUrl = '';
 
   function showRecordingReadyCard(blob, filename) {
     lastRecording = { blob, filename };
@@ -145,8 +155,18 @@
     const dlBtn = $('btn-rec-download');
     const openBtn = $('btn-rec-open');
     const shareBtn = $('btn-rec-share');
+    const previewVideo = $('rec-preview-video');
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = '';
+    }
+    if (previewVideo) {
+      previewVideo.hidden = true;
+      previewVideo.removeAttribute('src');
+    }
     if (meta) meta.textContent = `${filename} · ${formatBytes(blob.size)}`;
     if (dlBtn) {
+      dlBtn.hidden = false;
       dlBtn.disabled = false;
       dlBtn.textContent = 'Сохранить файл';
     }
@@ -167,6 +187,16 @@
 
   function hideRecordingReadyCard() {
     const card = $('rec-ready-card');
+    const previewVideo = $('rec-preview-video');
+    if (previewVideo) {
+      previewVideo.pause();
+      previewVideo.hidden = true;
+      previewVideo.removeAttribute('src');
+    }
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = '';
+    }
     if (card) card.hidden = true;
   }
 
@@ -175,11 +205,18 @@
     if (lastRecording) saveBlobToDevice(lastRecording.blob, lastRecording.filename);
   });
   $('btn-rec-open')?.addEventListener('click', () => {
-    if (window.SozvonAndroid && typeof window.SozvonAndroid.openSavedFile === 'function') {
-      const ok = window.SozvonAndroid.openSavedFile(lastSavedUri);
-      if (!ok) {
-        setRecCardStatus('Не нашлось приложение для открытия — файл лежит в папке «Загрузки (Downloads)».', true);
+    // Always show instant inline player inside the card so user can watch immediately
+    const previewVideo = $('rec-preview-video');
+    if (lastRecording && previewVideo) {
+      if (!previewBlobUrl) {
+        previewBlobUrl = URL.createObjectURL(lastRecording.blob);
       }
+      previewVideo.src = previewBlobUrl;
+      previewVideo.hidden = false;
+      previewVideo.play().catch(() => {});
+    }
+    if (window.SozvonAndroid && typeof window.SozvonAndroid.openSavedFile === 'function' && lastSavedUri) {
+      window.SozvonAndroid.openSavedFile(lastSavedUri);
     }
   });
   $('btn-rec-share')?.addEventListener('click', async () => {
