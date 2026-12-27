@@ -533,7 +533,8 @@
       const elapsed = state.recStartedAt ? Math.floor((Date.now() - state.recStartedAt) / 1000) : 0;
       const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
       const secs = String(elapsed % 60).padStart(2, '0');
-      if (recBarLabel) recBarLabel.textContent = `Идёт запись  ${mins}:${secs}`;
+      const kb = state.recBytes ? ` · ${formatBytes(state.recBytes)}` : '';
+      if (recBarLabel) recBarLabel.textContent = `Идёт запись  ${mins}:${secs}${kb}`;
     } else if (remoteRecording) {
       if (recBar) recBar.hidden = false;
       if (recBarStop) recBarStop.hidden = true;
@@ -709,7 +710,7 @@
     return '';
   }
 
-  function startRecording() {
+  async function startRecording() {
     if (state.isRecording) return;
     if (!window.MediaRecorder) {
       showToast('Браузер не поддерживает запись звонка');
@@ -725,35 +726,64 @@
       return;
     }
 
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
     const canvasStream = canvas.captureStream(24);
     const tracks = [...canvasStream.getVideoTracks()];
 
-    // Mix local + remote audio
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-      }
-      const dest = audioCtx.createMediaStreamDestination();
-      state.recAudioCtx = audioCtx;
-      state.recAudioDest = dest;
-      state.recAudioSources = new Map();
+    // Mix local + remote audio.
+    // On Android WebView, AudioContext destinations may stay silent/suspended and stall MediaRecorder muxing;
+    // use a direct cloned mic track when solo, and await audioCtx.resume() when mixing multiple peers.
+    const soloWithMic =
+      isAndroid &&
+      state.peers.size === 0 &&
+      state.localStream &&
+      state.localStream.getAudioTracks().length > 0;
 
-      if (state.localStream) {
-        connectAudioSourceForRecording('local', state.localStream);
+    if (soloWithMic) {
+      try {
+        tracks.push(state.localStream.getAudioTracks()[0].clone());
+      } catch {
+        // fallback to video-only
       }
-      for (const peer of state.peers.values()) {
-        connectAudioSourceForRecording(peer.id, peer.stream);
+    } else {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume().catch(() => {});
+        }
+        const dest = audioCtx.createMediaStreamDestination();
+        state.recAudioCtx = audioCtx;
+        state.recAudioDest = dest;
+        state.recAudioSources = new Map();
+
+        if (state.localStream) {
+          connectAudioSourceForRecording('local', state.localStream);
+        }
+        for (const peer of state.peers.values()) {
+          connectAudioSourceForRecording(peer.id, peer.stream);
+        }
+        if (audioCtx.state === 'running' && dest.stream.getAudioTracks().length > 0) {
+          tracks.push(...dest.stream.getAudioTracks());
+        }
+      } catch {
+        // Fallback: video-only recording if AudioContext unavailable
       }
-      tracks.push(...dest.stream.getAudioTracks());
-    } catch {
-      // Fallback: video-only recording if AudioContext unavailable
     }
 
-    const combinedStream = new MediaStream(tracks);
+    // Direct camera+mic fallback on Android solo calls if canvas capture produces nothing
+    let combinedStream = new MediaStream(tracks);
+    if (isAndroid && state.peers.size === 0 && !state.screenSharing && state.localStream) {
+      const vTracks = state.localStream.getVideoTracks();
+      const aTracks = state.localStream.getAudioTracks();
+      if (vTracks.length > 0) {
+        const directTracks = [vTracks[0].clone()];
+        if (aTracks.length > 0) directTracks.push(aTracks[0].clone());
+        combinedStream = new MediaStream(directTracks);
+      }
+    }
+
     const preferredMime = pickRecordingMimeType();
-    const isAndroid = /Android/i.test(navigator.userAgent || '');
     let mimeType = preferredMime;
     let recorder;
     try {
@@ -772,17 +802,24 @@
     }
 
     const localChunks = [];
+    let localBytes = 0;
     const localAudioCtx = state.recAudioCtx;
     const localAudioSources = state.recAudioSources;
+    const usesDirectClones = combinedStream.getVideoTracks()[0] !== canvasStream.getVideoTracks()[0];
     state.recChunks = localChunks;
     state.recCanvas = canvas;
     state.recCtx = ctx;
     state.recorder = recorder;
     state.isRecording = true;
     state.recStartedAt = Date.now();
+    state.recBytes = 0;
 
     recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) localChunks.push(e.data);
+      if (e.data && e.data.size > 0) {
+        localChunks.push(e.data);
+        localBytes += e.data.size;
+        state.recBytes = localBytes;
+      }
     };
 
     recorder.onerror = (e) => {
@@ -792,10 +829,14 @@
     };
 
     recorder.onstop = () => {
-      // Release audio/canvas resources AFTER MediaRecorder finishes flushing all data
       if (state.recRaf) {
         cancelAnimationFrame(state.recRaf);
         state.recRaf = null;
+      }
+      if (usesDirectClones) {
+        combinedStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch { /* ignore */ }
+        });
       }
       if (localAudioSources) {
         localAudioSources.forEach((src) => {
@@ -812,6 +853,7 @@
       }
       state.recCanvas = null;
       state.recCtx = null;
+      state.recBytes = 0;
 
       const blob = new Blob(localChunks, { type: mimeType || recorder.mimeType || 'video/webm' });
       if (blob.size > 0) {
@@ -822,12 +864,13 @@
         }
         showRecordingReadyCard(blob, filename);
       } else {
-        showToast(`Запись пуста (${mimeType || 'default'}) — попробуйте записать хотя бы 2–3 сек.`);
+        showToast(`Запись пуста (${mimeType || 'default'}, ${usesDirectClones ? 'direct' : 'canvas'})`);
       }
     };
 
-    // Draw initial frame before starting so captureStream has immediate content
-    renderRecordingFrame();
+    if (!usesDirectClones) {
+      renderRecordingFrame();
+    }
     try {
       recorder.start(250);
     } catch (err) {
