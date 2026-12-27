@@ -716,6 +716,8 @@
     const isAndroid = /Android/i.test(navigator.userAgent || '');
     const candidates = isAndroid
       ? [
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'video/mp4',
           'video/webm;codecs=vp8,opus',
           'video/webm',
           'video/webm;codecs=vp9,opus',
@@ -876,10 +878,13 @@
       state.recCtx = null;
       state.recBytes = 0;
 
-      const blob = new Blob(localChunks, { type: mimeType || recorder.mimeType || 'video/webm' });
+      const actualMime = mimeType || recorder.mimeType || 'video/webm';
+      const isMp4 = actualMime.toLowerCase().includes('mp4');
+      const ext = isMp4 ? 'mp4' : 'webm';
+      const blob = new Blob(localChunks, { type: actualMime });
       if (blob.size > 0) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const filename = `sozvon-${state.roomId || 'call'}-${stamp}.webm`;
+        const filename = `sozvon-${state.roomId || 'call'}-${stamp}.${ext}`;
         if (window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function') {
           saveBlobToDevice(blob, filename);
         }
