@@ -3,12 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0e1013" />
-  <title>Созвон — видеозвонки по ссылке</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <meta name="theme-color" content="#f7f6f2" />
+  <title>Созвон по ссылке — Сергей Малинкин</title>
+  <link rel="icon" href="https://malinkin.pro/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -99,20 +97,23 @@
   <!-- 1. Home view -->
   <main id="view-home" class="view view-home">
     <header class="brand-bar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span>Созвон</span>
-      </div>
-      <span class="meta-pill">
-        <svg class="icon"><use href="#i-shield-check"/></svg>
-        Без регистрации · P2P
-      </span>
+      <a class="brand" href="https://malinkin.pro/projects/#sozvon-web" aria-label="Созвон по ссылке — malinkin.pro">
+        <span class="brand-mark" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 68 72" fill="none">
+            <path class="mark-blade-a" d="M 24.00 74.00 L 36.00 74.00 L 60.00 20.00 L 48.00 20.00 Z" />
+            <path class="mark-blade-b" d="M 44.00 80.00 L 54.50 80.00 L 74.10 36.00 L 63.60 36.00 Z" />
+            <path class="mark-cursor" d="M 66.30 30.00 L 76.80 30.00 L 81.30 20.00 L 70.80 20.00 Z" />
+          </svg>
+        </span>
+        <span class="brand-text">Созвон по ссылке<small>Бесплатно · Без VPN · P2P</small></span>
+      </a>
+      <a class="nav-back" href="https://malinkin.pro/projects/#sozvon-web">Все проекты <span aria-hidden="true">↗</span></a>
     </header>
 
     <section class="home-stage">
       <div class="home-copy">
-        <h1>Видеозвонок в один клик по ссылке</h1>
-        <p class="lead">Создайте комнату и отправьте ссылку собеседнику. Видео и звук идут напрямую между браузерами — до 4 человек, без установки и аккаунтов.</p>
+        <h1>Видеозвонок <br>в один клик <em>по ссылке.</em></h1>
+        <p class="lead">Создайте комнату и отправьте ссылку собеседнику. Видео и звук идут напрямую между браузерами — до 4 человек, без регистрации и без VPN.</p>
 
         <div class="home-actions">
           <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
@@ -151,8 +152,14 @@
   <main id="view-lobby" class="view view-lobby" hidden>
     <header class="brand-bar">
       <button id="btn-lobby-home" class="brand brand-btn" type="button" aria-label="На главную">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span>Созвон</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 68 72" fill="none">
+            <path class="mark-blade-a" d="M 24.00 74.00 L 36.00 74.00 L 60.00 20.00 L 48.00 20.00 Z" />
+            <path class="mark-blade-b" d="M 44.00 80.00 L 54.50 80.00 L 74.10 36.00 L 63.60 36.00 Z" />
+            <path class="mark-cursor" d="M 66.30 30.00 L 76.80 30.00 L 81.30 20.00 L 70.80 20.00 Z" />
+          </svg>
+        </span>
+        <span class="brand-text">Созвон по ссылке</span>
       </button>
       <button id="btn-lobby-copy" class="btn btn-ghost btn-sm" type="button">
         <svg class="icon"><use href="#i-copy"/></svg>
@@ -294,6 +301,6 @@
     </footer>
   </div>
 
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

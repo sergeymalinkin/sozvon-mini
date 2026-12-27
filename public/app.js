@@ -441,24 +441,24 @@
       }
 
       if (!drawn) {
-        ctx.fillStyle = '#232833';
+        ctx.fillStyle = '#2b3038';
         ctx.beginPath();
         ctx.arc(x + cellW / 2, y + cellH / 2, 42, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#f3f5f8';
-        ctx.font = '700 34px Manrope, sans-serif';
+        ctx.fillStyle = '#f7f6f2';
+        ctx.font = '600 34px "Source Serif 4", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(initialLetter(t.name), x + cellW / 2, y + cellH / 2 + 2);
       }
 
       // Name pill
-      ctx.font = '600 16px Manrope, sans-serif';
+      ctx.font = '600 16px "Golos Text", sans-serif';
       const label = t.name.slice(0, 28);
       const tw = ctx.measureText(label).width;
-      ctx.fillStyle = 'rgba(14, 16, 19, 0.76)';
+      ctx.fillStyle = 'rgba(24, 26, 31, 0.82)';
       ctx.fillRect(x + 12, y + cellH - 40, tw + 20, 28);
-      ctx.fillStyle = '#f3f5f8';
+      ctx.fillStyle = '#f7f6f2';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, x + 22, y + cellH - 26);
