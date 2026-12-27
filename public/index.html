@@ -10,7 +10,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=5" />
+  <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -97,6 +97,22 @@
   </svg>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Recording ready card (editorial, replaces vanishing toast) -->
+  <div id="rec-ready-card" class="rec-ready-card" role="dialog" aria-labelledby="rec-ready-title" hidden>
+    <div class="rec-ready-head">
+      <strong id="rec-ready-title">Запись готова</strong>
+      <button id="btn-rec-close" class="icon-btn" type="button" aria-label="Закрыть">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <p id="rec-ready-meta" class="rec-ready-meta">Файл готов к сохранению.</p>
+    <p class="rec-ready-hint">В браузере файл попадает в папку <strong>Загрузки (Downloads)</strong>. На телефоне удобнее сразу отправить его себе в Telegram или «Мои файлы».</p>
+    <div class="rec-ready-actions">
+      <button id="btn-rec-download" class="btn btn-primary btn-sm" type="button">Сохранить файл</button>
+      <button id="btn-rec-share" class="btn btn-secondary btn-sm" type="button" hidden>Поделиться</button>
+    </div>
+  </div>
 
   <!-- 1. Home view -->
   <main id="view-home" class="view view-home">
@@ -312,6 +328,6 @@
   </div>
 
   <script src="/vendor/livekit-client.umd.min.js"></script>
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
 </body>
 </html>

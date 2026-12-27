@@ -49,6 +49,76 @@
   };
 
   let toastTimer = null;
+  let lastRecording = null;
+
+  function formatBytes(bytes) {
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+  }
+
+  function saveBlobToDevice(blob, filename) {
+    if (window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function') {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = String(reader.result || '');
+        const b64 = result.includes(',') ? result.split(',')[1] : result;
+        const ok = window.SozvonAndroid.saveBase64File(b64, filename, blob.type || 'video/webm');
+        showToast(ok ? 'Сохранено в «Загрузки» (Downloads)' : 'Не удалось сохранить файл');
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('Сохранено в папку «Загрузки»');
+  }
+
+  function showRecordingReadyCard(blob, filename) {
+    lastRecording = { blob, filename };
+    const card = $('rec-ready-card');
+    const meta = $('rec-ready-meta');
+    const shareBtn = $('btn-rec-share');
+    if (meta) meta.textContent = `${filename} · ${formatBytes(blob.size)}`;
+    if (shareBtn) {
+      let canShare = false;
+      try {
+        const testFile = new File([blob], filename, { type: blob.type || 'video/webm' });
+        canShare = Boolean(navigator.canShare && navigator.canShare({ files: [testFile] }));
+      } catch {
+        canShare = false;
+      }
+      shareBtn.hidden = !canShare;
+    }
+    if (card) card.hidden = false;
+  }
+
+  function hideRecordingReadyCard() {
+    const card = $('rec-ready-card');
+    if (card) card.hidden = true;
+  }
+
+  $('btn-rec-close')?.addEventListener('click', hideRecordingReadyCard);
+  $('btn-rec-download')?.addEventListener('click', () => {
+    if (lastRecording) saveBlobToDevice(lastRecording.blob, lastRecording.filename);
+  });
+  $('btn-rec-share')?.addEventListener('click', async () => {
+    if (!lastRecording || !navigator.share) return;
+    try {
+      const file = new File([lastRecording.blob], lastRecording.filename, {
+        type: lastRecording.blob.type || 'video/webm',
+      });
+      await navigator.share({ files: [file], title: lastRecording.filename });
+    } catch {
+      // User cancelled share sheet
+    }
+  });
 
   function showToast(text) {
     const el = $('toast');
@@ -600,15 +670,10 @@
       if (blob.size > 0) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `sozvon-${state.roomId || 'call'}-${stamp}.webm`;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        showToast('Запись сохранена (.webm)');
+        if (window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function') {
+          saveBlobToDevice(blob, filename);
+        }
+        showRecordingReadyCard(blob, filename);
       } else {
         showToast('Запись пуста — попробуйте ещё раз');
       }
