@@ -771,7 +771,10 @@
       }
     }
 
-    state.recChunks = [];
+    const localChunks = [];
+    const localAudioCtx = state.recAudioCtx;
+    const localAudioSources = state.recAudioSources;
+    state.recChunks = localChunks;
     state.recCanvas = canvas;
     state.recCtx = ctx;
     state.recorder = recorder;
@@ -779,7 +782,7 @@
     state.recStartedAt = Date.now();
 
     recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) state.recChunks.push(e.data);
+      if (e.data && e.data.size > 0) localChunks.push(e.data);
     };
 
     recorder.onerror = (e) => {
@@ -789,7 +792,28 @@
     };
 
     recorder.onstop = () => {
-      const blob = new Blob(state.recChunks, { type: mimeType || recorder.mimeType || 'video/webm' });
+      // Release audio/canvas resources AFTER MediaRecorder finishes flushing all data
+      if (state.recRaf) {
+        cancelAnimationFrame(state.recRaf);
+        state.recRaf = null;
+      }
+      if (localAudioSources) {
+        localAudioSources.forEach((src) => {
+          try { src.disconnect(); } catch { /* ignore */ }
+        });
+        localAudioSources.clear();
+      }
+      if (localAudioCtx) {
+        localAudioCtx.close().catch(() => {});
+      }
+      if (state.recAudioCtx === localAudioCtx) {
+        state.recAudioCtx = null;
+        state.recAudioDest = null;
+      }
+      state.recCanvas = null;
+      state.recCtx = null;
+
+      const blob = new Blob(localChunks, { type: mimeType || recorder.mimeType || 'video/webm' });
       if (blob.size > 0) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `sozvon-${state.roomId || 'call'}-${stamp}.webm`;
@@ -800,7 +824,6 @@
       } else {
         showToast(`Запись пуста (${mimeType || 'default'}) — попробуйте записать хотя бы 2–3 сек.`);
       }
-      state.recChunks = [];
     };
 
     // Draw initial frame before starting so captureStream has immediate content
@@ -825,27 +848,18 @@
     state.isRecording = false;
     clearInterval(state.recTimerHandle);
     state.recTimerHandle = null;
-    if (state.recRaf) {
-      cancelAnimationFrame(state.recRaf);
-      state.recRaf = null;
-    }
-    if (state.recorder && state.recorder.state !== 'inactive') {
-      try { state.recorder.requestData(); } catch { /* ignore */ }
-      try { state.recorder.stop(); } catch { /* ignore */ }
-    }
-    state.recorder = null;
-    state.recAudioSources.forEach((src) => {
-      try { src.disconnect(); } catch { /* ignore */ }
-    });
-    state.recAudioSources.clear();
-    if (state.recAudioCtx) {
-      state.recAudioCtx.close().catch(() => {});
-      state.recAudioCtx = null;
-      state.recAudioDest = null;
-    }
-    state.recCanvas = null;
-    state.recCtx = null;
     state.recStartedAt = null;
+    const activeRecorder = state.recorder;
+    state.recorder = null;
+    if (activeRecorder && activeRecorder.state !== 'inactive') {
+      // Do NOT close AudioContext or call requestData() synchronously before stop();
+      // cleanup happens inside recorder.onstop once Chromium finishes flushing the final chunk.
+      try {
+        activeRecorder.stop();
+      } catch {
+        // ignore
+      }
+    }
     updateRecordingIndicator();
     sendMediaState();
   }
