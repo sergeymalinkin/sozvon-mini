@@ -85,8 +85,9 @@
       reader.onloadend = () => {
         try {
           const result = String(reader.result || '');
-          const b64 = result.includes(',') ? result.split(',')[1] : result;
-          const resp = String(window.SozvonAndroid.saveBase64File(b64, filename, blob.type || 'video/webm') || '');
+          const b64Idx = result.indexOf(';base64,');
+          const b64 = b64Idx !== -1 ? result.slice(b64Idx + 8) : (result.includes(',') ? result.split(',').pop() : result);
+          const resp = String(window.SozvonAndroid.saveBase64File(b64, filename, blob.type || 'video/mp4') || '');
           if (resp.startsWith('OK:')) {
             lastSavedUri = resp.slice(3);
             setRecCardStatus(`Сохранено в папку «Загрузки (Downloads)».`);
@@ -172,7 +173,7 @@
     if (hint) {
       const isApp = Boolean(window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function');
       hint.textContent = isApp
-        ? 'Файл уже сохранён в папку «Загрузки (Downloads)».'
+        ? 'Файл сохраняется в папку «Загрузки (Downloads)».'
         : 'Нажмите «Сохранить файл», чтобы скачать запись в папку «Загрузки» браузера.';
     }
     if (dlBtn) {
