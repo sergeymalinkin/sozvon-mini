@@ -169,6 +169,7 @@ body {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .tabular {
@@ -711,6 +712,65 @@ input[type="text"]:focus {
   gap: 6px;
   font-size: 0.86rem;
   color: var(--muted);
+  white-space: nowrap;
+}
+
+.call-rec-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: #fdfdf9;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.call-rec-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rec-bar-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #fdfdf9;
+  flex-shrink: 0;
+}
+
+.rec-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: #fdfdf9;
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rec-stop-btn:hover {
+  background: #f5e5df;
+}
+
+.rec-stop-btn .icon {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
 }
 
 .call-banner {

@@ -70,7 +70,7 @@ public class MainActivity extends AppCompatActivity {
                         if (out == null) return "ERR:stream_null";
                         out.write(bytes);
                     }
-                    return "OK:Downloads/" + safeName;
+                    return "OK:" + uri.toString();
                 } else {
                     File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                     if (!dir.exists()) dir.mkdirs();
@@ -78,10 +78,33 @@ public class MainActivity extends AppCompatActivity {
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
                         fos.write(bytes);
                     }
-                    return "OK:" + outFile.getAbsolutePath();
+                    return "OK:" + Uri.fromFile(outFile).toString();
                 }
             } catch (Exception e) {
                 return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean openSavedFile(String uriString) {
+            try {
+                if (uriString != null && uriString.startsWith("content://")) {
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(Uri.parse(uriString), "video/webm");
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(viewIntent);
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Fallback to Downloads folder below
+            }
+            try {
+                Intent dlIntent = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+                dlIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(dlIntent);
+                return true;
+            } catch (Exception ignored) {
+                return false;
             }
         }
     }

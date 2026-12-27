@@ -10,7 +10,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -111,6 +111,7 @@
     <p class="rec-ready-hint">В браузере файл попадает в папку <strong>Загрузки (Downloads)</strong>. На телефоне удобнее сразу отправить его себе в Telegram или «Мои файлы».</p>
     <div class="rec-ready-actions">
       <button id="btn-rec-download" class="btn btn-primary btn-sm" type="button">Сохранить файл</button>
+      <button id="btn-rec-open" class="btn btn-secondary btn-sm" type="button" hidden>Открыть папку «Загрузки»</button>
       <button id="btn-rec-share" class="btn btn-secondary btn-sm" type="button" hidden>Поделиться</button>
     </div>
   </div>
@@ -253,10 +254,6 @@
         </button>
       </div>
       <div class="topbar-right">
-        <button id="call-rec-badge" class="rec-badge" type="button" hidden aria-label="Остановить запись">
-          <span class="rec-dot" aria-hidden="true"></span>
-          <span id="call-rec-label">Запись</span>
-        </button>
         <span class="topbar-stat">
           <svg class="icon"><use href="#i-users"/></svg>
           <span id="call-peer-count">1</span>/<span id="call-max-peers">20</span>
@@ -264,6 +261,17 @@
         <span id="call-timer" class="topbar-stat tabular">00:00</span>
       </div>
     </header>
+
+    <div id="call-rec-bar" class="call-rec-bar" role="status" aria-live="polite" hidden>
+      <span class="call-rec-info">
+        <span class="rec-bar-dot" aria-hidden="true"></span>
+        <span id="call-rec-label">Идёт запись 00:00</span>
+      </span>
+      <button id="btn-rec-bar-stop" class="rec-stop-btn" type="button">
+        <svg class="icon"><use href="#i-square"/></svg>
+        <span>Стоп</span>
+      </button>
+    </div>
 
     <div id="call-banner" class="call-banner" role="alert" hidden></div>
 
@@ -329,6 +337,6 @@
   </div>
 
   <script src="/vendor/livekit-client.umd.min.js"></script>
-  <script src="/app.js?v=7"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>
