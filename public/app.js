@@ -56,14 +56,36 @@
     return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
   }
 
+  function setRecCardStatus(text, isError = false) {
+    const status = $('rec-ready-status');
+    if (!status) return;
+    if (!text) {
+      status.hidden = true;
+      status.textContent = '';
+      status.classList.remove('is-error');
+      return;
+    }
+    status.textContent = text;
+    status.classList.toggle('is-error', isError);
+    status.hidden = false;
+  }
+
   function saveBlobToDevice(blob, filename) {
     if (window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function') {
+      setRecCardStatus('Сохраняем в папку «Загрузки»…');
       const reader = new FileReader();
       reader.onloadend = () => {
         const result = String(reader.result || '');
         const b64 = result.includes(',') ? result.split(',')[1] : result;
         const ok = window.SozvonAndroid.saveBase64File(b64, filename, blob.type || 'video/webm');
-        showToast(ok ? 'Сохранено в «Загрузки» (Downloads)' : 'Не удалось сохранить файл');
+        if (ok === true || String(ok).startsWith('OK')) {
+          setRecCardStatus(`Готово! Файл сохранён в папку «Загрузки (Downloads)»: ${filename}`);
+        } else {
+          setRecCardStatus('Не удалось сохранить автоматически — попробуйте кнопку «Поделиться» ниже.', true);
+        }
+      };
+      reader.onerror = () => {
+        setRecCardStatus('Ошибка чтения файла — попробуйте «Поделиться».', true);
       };
       reader.readAsDataURL(blob);
       return;
@@ -77,7 +99,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast('Сохранено в папку «Загрузки»');
+    setRecCardStatus(`Передано в «Загрузки» браузера: ${filename}`);
   }
 
   function showRecordingReadyCard(blob, filename) {
@@ -86,6 +108,7 @@
     const meta = $('rec-ready-meta');
     const shareBtn = $('btn-rec-share');
     if (meta) meta.textContent = `${filename} · ${formatBytes(blob.size)}`;
+    setRecCardStatus('');
     if (shareBtn) {
       let canShare = false;
       try {
@@ -420,7 +443,7 @@
       const elapsed = state.recStartedAt ? Math.floor((Date.now() - state.recStartedAt) / 1000) : 0;
       const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
       const secs = String(elapsed % 60).padStart(2, '0');
-      recBadgeLabel.textContent = `REC ${mins}:${secs}`;
+      recBadgeLabel.textContent = `REC ${mins}:${secs} · Стоп`;
     } else if (remoteRecording) {
       recBadge.hidden = false;
       recBadgeLabel.textContent = 'Идёт запись';
@@ -683,7 +706,7 @@
     // Draw initial frame before starting so captureStream has immediate content
     renderRecordingFrame();
     try {
-      recorder.start(1000);
+      recorder.start(250);
     } catch (err) {
       stopRecording();
       showToast(`Не удалось стартовать запись: ${err?.message || 'ошибка'}`);
@@ -707,6 +730,7 @@
       state.recRaf = null;
     }
     if (state.recorder && state.recorder.state !== 'inactive') {
+      try { state.recorder.requestData(); } catch { /* ignore */ }
       try { state.recorder.stop(); } catch { /* ignore */ }
     }
     state.recorder = null;
@@ -1537,6 +1561,9 @@
   $('btn-call-cam').addEventListener('click', toggleCam);
   $('btn-call-screen').addEventListener('click', toggleScreenShare);
   $('btn-call-rec').addEventListener('click', toggleRecording);
+  $('call-rec-badge')?.addEventListener('click', () => {
+    if (state.isRecording) stopRecording();
+  });
   $('btn-call-chat').addEventListener('click', () => setChatOpen(!state.chatOpen));
   $('btn-chat-close').addEventListener('click', () => setChatOpen(false));
   $('btn-call-leave').addEventListener('click', () => leaveCall(true));

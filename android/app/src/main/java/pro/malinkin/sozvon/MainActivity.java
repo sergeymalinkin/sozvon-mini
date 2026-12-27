@@ -5,12 +5,14 @@ import android.annotation.SuppressLint;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -18,6 +20,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -50,7 +53,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean saveBase64File(String base64Data, String filename, String mimeType) {
+        public String saveBase64File(String base64Data, String filename, String mimeType) {
             try {
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
                 String safeName = (filename == null || filename.isEmpty()) ? "sozvon-recording.webm" : filename;
@@ -62,12 +65,12 @@ public class MainActivity extends AppCompatActivity {
                     values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
                     values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                     Uri uri = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) return false;
+                    if (uri == null) return "ERR:insert_null";
                     try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
-                        if (out == null) return false;
+                        if (out == null) return "ERR:stream_null";
                         out.write(bytes);
                     }
-                    return true;
+                    return "OK:Downloads/" + safeName;
                 } else {
                     File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                     if (!dir.exists()) dir.mkdirs();
@@ -75,10 +78,10 @@ public class MainActivity extends AppCompatActivity {
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
                         fos.write(bytes);
                     }
-                    return true;
+                    return "OK:" + outFile.getAbsolutePath();
                 }
-            } catch (Exception ignored) {
-                return false;
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
             }
         }
     }
@@ -88,11 +91,19 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        webView = new WebView(this);
-        setContentView(webView);
+        // Wrap WebView inside FrameLayout so WindowInsets padding cleanly pushes content below the status bar on Android 15 (S25 Ultra)
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#F7F6F2"));
 
-        // Apply safe-area padding so content never slides under clock / gesture bar on Android 15 (S25 Ultra)
-        ViewCompat.setOnApplyWindowInsetsListener(webView, (v, insets) -> {
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#F7F6F2"));
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(root);
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
             return insets;
