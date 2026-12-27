@@ -335,9 +335,7 @@
     const factMax = $('fact-max-peers');
     const callMax = $('call-max-peers');
     if (brandSub) {
-      brandSub.textContent = state.mode === 'livekit'
-        ? 'Бесплатно · Без VPN · LiveKit SFU'
-        : 'Бесплатно · Без VPN · P2P';
+      brandSub.textContent = 'Бесплатно · Без VPN';
     }
     if (heroMax) heroMax.textContent = String(state.maxPeers);
     if (factMax) factMax.textContent = `До ${state.maxPeers} участников в комнате`;
@@ -352,7 +350,7 @@
     joinBtn.disabled = false;
 
     if (state.mode === 'livekit') {
-      occupancy.textContent = `Комната готова — до ${state.maxPeers} участников (LiveKit SFU).`;
+      occupancy.textContent = `Комната готова — до ${state.maxPeers} участников.`;
       return;
     }
 
