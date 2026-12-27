@@ -1,0 +1,878 @@
+'use strict';
+
+(() => {
+  const ROOM_ID_RE = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
+
+  const $ = (id) => document.getElementById(id);
+
+  const views = {
+    home: $('view-home'),
+    lobby: $('view-lobby'),
+    call: $('view-call'),
+  };
+
+  const state = {
+    roomId: null,
+    selfPeerId: null,
+    displayName: localStorage.getItem('sozvon_name') || '',
+    iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }],
+    localStream: null,
+    screenStream: null,
+    micEnabled: true,
+    camEnabled: true,
+    screenSharing: false,
+    hasAudioTrack: false,
+    hasVideoTrack: false,
+    ws: null,
+    /** @type {Map<string, { pc: RTCPeerConnection, name: string, state: { mic: boolean, cam: boolean, screen: boolean }, stream: MediaStream, pendingIce: RTCIceCandidateInit[], makingOffer: boolean, ignoreOffer: boolean, isPolite: boolean }>} */
+    peers: new Map(),
+    chatOpen: false,
+    unreadChat: false,
+    callStartedAt: null,
+    timerHandle: null,
+  };
+
+  let toastTimer = null;
+
+  function showToast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2400);
+  }
+
+  function showView(name) {
+    Object.entries(views).forEach(([key, el]) => {
+      el.hidden = key !== name;
+    });
+  }
+
+  function setBanner(text) {
+    const el = $('call-banner');
+    if (!text) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.textContent = text;
+    el.hidden = false;
+  }
+
+  function setIcon(button, iconId) {
+    const use = button.querySelector('use');
+    if (use) use.setAttribute('href', `#${iconId}`);
+  }
+
+  function getRoomUrl(roomId) {
+    return `${window.location.origin}/r/${roomId}`;
+  }
+
+  async function copyRoomLink(roomId) {
+    const url = getRoomUrl(roomId);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Ссылка скопирована');
+    } catch {
+      window.prompt('Скопируйте ссылку на комнату:', url);
+    }
+  }
+
+  function initialLetter(name) {
+    const trimmed = (name || 'Г').trim();
+    return trimmed ? trimmed[0].toUpperCase() : 'Г';
+  }
+
+  function parseRoomFromUrl() {
+    const match = window.location.pathname.match(/^\/r\/([a-z0-9-]+)\/?$/i);
+    if (match && ROOM_ID_RE.test(match[1].toLowerCase())) {
+      return match[1].toLowerCase();
+    }
+    return null;
+  }
+
+  function extractRoomId(raw) {
+    const cleaned = (raw || '').trim();
+    const urlMatch = cleaned.match(/\/r\/([a-z0-9]{4}-[a-z0-9]{4})/i);
+    if (urlMatch) return urlMatch[1].toLowerCase();
+    const code = cleaned.toLowerCase();
+    return ROOM_ID_RE.test(code) ? code : null;
+  }
+
+  async function loadConfig() {
+    try {
+      const res = await fetch('/api/config');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          state.iceServers = data.iceServers;
+        }
+      }
+    } catch {
+      // Fallback to default Google STUN
+    }
+  }
+
+  async function fetchRoomOccupancy(roomId) {
+    const occupancy = $('lobby-occupancy');
+    const errorEl = $('lobby-error');
+    const joinBtn = $('btn-join-call');
+    errorEl.hidden = true;
+    joinBtn.disabled = false;
+
+    try {
+      const res = await fetch(`/api/rooms/${roomId}`);
+      if (!res.ok) {
+        occupancy.textContent = 'Не удалось проверить комнату';
+        return;
+      }
+      const data = await res.json();
+      if (data.count === 0) {
+        occupancy.textContent = 'В комнате пока никого нет — вы будете первым.';
+      } else if (data.count >= data.maxPeers) {
+        occupancy.textContent = `Комната заполнена (${data.count}/${data.maxPeers}).`;
+        errorEl.textContent = 'Свободных мест нет. Создайте новую комнату на главной.';
+        errorEl.hidden = false;
+        joinBtn.disabled = true;
+      } else {
+        occupancy.textContent = `Сейчас в комнате: ${data.count} из ${data.maxPeers}.`;
+      }
+    } catch {
+      occupancy.textContent = 'Комната готова к подключению.';
+    }
+  }
+
+  function updateMediaButtons() {
+    const micOn = state.micEnabled && state.hasAudioTrack;
+    const camOn = state.camEnabled && state.hasVideoTrack;
+
+    const lobbyMic = $('btn-lobby-mic');
+    const lobbyCam = $('btn-lobby-cam');
+    const callMic = $('btn-call-mic');
+    const callCam = $('btn-call-cam');
+    const callScreen = $('btn-call-screen');
+
+    lobbyMic.classList.toggle('is-off', !micOn);
+    lobbyMic.setAttribute('aria-pressed', String(micOn));
+    setIcon(lobbyMic, micOn ? 'i-mic' : 'i-mic-off');
+
+    lobbyCam.classList.toggle('is-off', !camOn);
+    lobbyCam.setAttribute('aria-pressed', String(camOn));
+    setIcon(lobbyCam, camOn ? 'i-video' : 'i-video-off');
+
+    callMic.classList.toggle('is-off', !micOn);
+    callMic.setAttribute('aria-pressed', String(micOn));
+    setIcon(callMic, micOn ? 'i-mic' : 'i-mic-off');
+
+    callCam.classList.toggle('is-off', !camOn);
+    callCam.setAttribute('aria-pressed', String(camOn));
+    setIcon(callCam, camOn ? 'i-video' : 'i-video-off');
+
+    callScreen.classList.toggle('is-active', state.screenSharing);
+    callScreen.setAttribute('aria-pressed', String(state.screenSharing));
+    setIcon(callScreen, state.screenSharing ? 'i-monitor-off' : 'i-monitor-up');
+
+    const lobbyVideo = $('lobby-video');
+    const lobbyPlaceholder = $('lobby-placeholder');
+    lobbyPlaceholder.hidden = camOn;
+    lobbyVideo.hidden = !camOn;
+  }
+
+  async function initLocalMedia() {
+    if (state.localStream) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('lobby-media-note').textContent = 'Браузер не даёт доступ к камере — можно войти в чат';
+      state.micEnabled = false;
+      state.camEnabled = false;
+      updateMediaButtons();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      attachLocalStream(stream);
+      return;
+    } catch {
+      // Retry audio-only
+    }
+
+    try {
+      const audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: false,
+      });
+      attachLocalStream(audioStream);
+      $('lobby-media-note').textContent = 'Камера недоступна — подключение с микрофоном';
+      return;
+    } catch {
+      state.hasAudioTrack = false;
+      state.hasVideoTrack = false;
+      state.micEnabled = false;
+      state.camEnabled = false;
+      $('lobby-media-note').textContent = 'Нет доступа к камере и микрофону — можно войти как слушатель и писать в чат';
+      updateMediaButtons();
+    }
+  }
+
+  function attachLocalStream(stream) {
+    state.localStream = stream;
+    state.hasAudioTrack = stream.getAudioTracks().length > 0;
+    state.hasVideoTrack = stream.getVideoTracks().length > 0;
+    state.micEnabled = state.hasAudioTrack;
+    state.camEnabled = state.hasVideoTrack;
+    $('lobby-video').srcObject = stream;
+    updateMediaButtons();
+  }
+
+  function stopLocalMedia() {
+    if (state.screenStream) {
+      state.screenStream.getTracks().forEach((t) => t.stop());
+      state.screenStream = null;
+      state.screenSharing = false;
+    }
+    if (state.localStream) {
+      state.localStream.getTracks().forEach((t) => t.stop());
+      state.localStream = null;
+    }
+    state.hasAudioTrack = false;
+    state.hasVideoTrack = false;
+    $('lobby-video').srcObject = null;
+  }
+
+  async function openLobby(roomId) {
+    state.roomId = roomId;
+    window.history.pushState({}, '', `/r/${roomId}`);
+    $('lobby-room-label').textContent = roomId;
+    $('input-display-name').value = state.displayName;
+    $('lobby-avatar').textContent = initialLetter(state.displayName || 'Г');
+    showView('lobby');
+    await Promise.all([fetchRoomOccupancy(roomId), initLocalMedia()]);
+  }
+
+  function goHome() {
+    leaveCall(false);
+    stopLocalMedia();
+    state.roomId = null;
+    window.history.pushState({}, '', '/');
+    $('home-error').hidden = true;
+    showView('home');
+  }
+
+  function sendWs(payload) {
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify(payload));
+    }
+  }
+
+  function sendMediaState() {
+    sendWs({
+      type: 'state',
+      state: {
+        mic: state.micEnabled && state.hasAudioTrack,
+        cam: state.camEnabled && state.hasVideoTrack,
+        screen: state.screenSharing,
+      },
+    });
+  }
+
+  function toggleMic() {
+    if (!state.hasAudioTrack) {
+      showToast('Микрофон не подключён');
+      return;
+    }
+    state.micEnabled = !state.micEnabled;
+    state.localStream.getAudioTracks().forEach((t) => {
+      t.enabled = state.micEnabled;
+    });
+    updateMediaButtons();
+    refreshTile('local');
+    sendMediaState();
+  }
+
+  function toggleCam() {
+    if (!state.hasVideoTrack) {
+      showToast('Камера не подключена');
+      return;
+    }
+    state.camEnabled = !state.camEnabled;
+    state.localStream.getVideoTracks().forEach((t) => {
+      t.enabled = state.camEnabled;
+    });
+    updateMediaButtons();
+    refreshTile('local');
+    sendMediaState();
+  }
+
+  async function replaceVideoTrackForAllPeers(newTrack) {
+    for (const peer of state.peers.values()) {
+      const sender = peer.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) {
+        await sender.replaceTrack(newTrack);
+      } else if (newTrack) {
+        peer.pc.addTrack(newTrack, state.screenStream || state.localStream);
+      }
+    }
+  }
+
+  async function toggleScreenShare() {
+    if (state.screenSharing) {
+      await stopScreenShare();
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      showToast('Этот браузер не поддерживает показ экрана');
+      return;
+    }
+
+    try {
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const screenTrack = screenStream.getVideoTracks()[0];
+      state.screenStream = screenStream;
+      state.screenSharing = true;
+
+      screenTrack.addEventListener('ended', () => {
+        stopScreenShare();
+      });
+
+      await replaceVideoTrackForAllPeers(screenTrack);
+      updateMediaButtons();
+      refreshTile('local');
+      sendMediaState();
+    } catch {
+      showToast('Показ экрана отменён');
+    }
+  }
+
+  async function stopScreenShare() {
+    if (!state.screenSharing && !state.screenStream) return;
+    if (state.screenStream) {
+      state.screenStream.getTracks().forEach((t) => t.stop());
+      state.screenStream = null;
+    }
+    state.screenSharing = false;
+    const camTrack = state.localStream ? state.localStream.getVideoTracks()[0] || null : null;
+    await replaceVideoTrackForAllPeers(camTrack);
+    updateMediaButtons();
+    refreshTile('local');
+    sendMediaState();
+  }
+
+  function updateStageLayout() {
+    const stage = $('video-stage');
+    const count = 1 + state.peers.size;
+    stage.dataset.count = String(Math.min(count, 4));
+    $('call-peer-count').textContent = String(count);
+  }
+
+  function createTileElement(id, label, isLocal) {
+    const tile = document.createElement('div');
+    tile.className = `video-tile${isLocal ? ' is-local' : ''}`;
+    tile.id = `tile-${id}`;
+
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = isLocal;
+
+    const placeholder = document.createElement('div');
+    placeholder.className = 'tile-placeholder';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar-circle';
+    avatar.textContent = initialLetter(label);
+
+    placeholder.appendChild(avatar);
+
+    const meta = document.createElement('div');
+    meta.className = 'tile-meta';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'tile-meta-name';
+    nameSpan.textContent = isLocal ? `${label} (вы)` : label;
+
+    const mutedIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    mutedIcon.setAttribute('class', 'tile-muted-icon');
+    mutedIcon.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-mic-off');
+    mutedIcon.appendChild(use);
+
+    meta.appendChild(nameSpan);
+    meta.appendChild(mutedIcon);
+
+    tile.appendChild(video);
+    tile.appendChild(placeholder);
+    tile.appendChild(meta);
+
+    return tile;
+  }
+
+  function refreshTile(id) {
+    const tile = document.getElementById(`tile-${id}`);
+    if (!tile) return;
+
+    const video = tile.querySelector('video');
+    const placeholder = tile.querySelector('.tile-placeholder');
+    const mutedIcon = tile.querySelector('.tile-muted-icon');
+
+    if (id === 'local') {
+      const activeStream = state.screenSharing && state.screenStream ? state.screenStream : state.localStream;
+      if (video.srcObject !== activeStream) {
+        video.srcObject = activeStream || null;
+      }
+      const showVideo = state.screenSharing || (state.camEnabled && state.hasVideoTrack);
+      video.classList.toggle('is-screen', state.screenSharing);
+      video.hidden = !showVideo;
+      placeholder.hidden = showVideo;
+      mutedIcon.style.display = state.micEnabled && state.hasAudioTrack ? 'none' : 'block';
+      return;
+    }
+
+    const peer = state.peers.get(id);
+    if (!peer) return;
+    if (video.srcObject !== peer.stream) {
+      video.srcObject = peer.stream;
+    }
+    const showVideo = peer.state.screen || peer.state.cam;
+    video.classList.toggle('is-screen', Boolean(peer.state.screen));
+    video.hidden = !showVideo;
+    placeholder.hidden = showVideo;
+    mutedIcon.style.display = peer.state.mic ? 'none' : 'block';
+  }
+
+  function removePeer(peerId) {
+    const peer = state.peers.get(peerId);
+    if (!peer) return;
+    try {
+      peer.pc.close();
+    } catch {
+      // ignore
+    }
+    state.peers.delete(peerId);
+    const tile = document.getElementById(`tile-${peerId}`);
+    if (tile) tile.remove();
+    updateStageLayout();
+  }
+
+  function ensurePeerConnection(peerInfo) {
+    if (state.peers.has(peerInfo.id)) {
+      return state.peers.get(peerInfo.id);
+    }
+
+    const pc = new RTCPeerConnection({ iceServers: state.iceServers });
+    const remoteStream = new MediaStream();
+    const isPolite = state.selfPeerId < peerInfo.id;
+
+    const peer = {
+      id: peerInfo.id,
+      name: peerInfo.name || 'Гость',
+      state: peerInfo.state || { mic: true, cam: true, screen: false },
+      pc,
+      stream: remoteStream,
+      pendingIce: [],
+      makingOffer: false,
+      ignoreOffer: false,
+      isPolite,
+    };
+
+    state.peers.set(peer.id, peer);
+
+    // Add tile immediately
+    const stage = $('video-stage');
+    stage.appendChild(createTileElement(peer.id, peer.name, false));
+    refreshTile(peer.id);
+    updateStageLayout();
+
+    // Add local tracks
+    if (state.localStream) {
+      for (const track of state.localStream.getAudioTracks()) {
+        pc.addTrack(track, state.localStream);
+      }
+      if (state.screenSharing && state.screenStream) {
+        for (const track of state.screenStream.getVideoTracks()) {
+          pc.addTrack(track, state.screenStream);
+        }
+      } else {
+        for (const track of state.localStream.getVideoTracks()) {
+          pc.addTrack(track, state.localStream);
+        }
+      }
+    }
+
+    pc.ontrack = (event) => {
+      const stream = event.streams && event.streams[0];
+      if (stream) {
+        peer.stream = stream;
+      } else {
+        peer.stream.addTrack(event.track);
+      }
+      refreshTile(peer.id);
+    };
+
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) {
+        sendWs({ type: 'signal', targetId: peer.id, data: { candidate } });
+      }
+    };
+
+    pc.onnegotiationneeded = async () => {
+      try {
+        peer.makingOffer = true;
+        await pc.setLocalDescription();
+        sendWs({ type: 'signal', targetId: peer.id, data: { description: pc.localDescription } });
+      } catch {
+        // Ignore transient negotiation race
+      } finally {
+        peer.makingOffer = false;
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') {
+        setBanner('Не удалось установить прямое видеосоединение с участником. Возможно, мешает жёсткий NAT/фаервол — чат продолжает работать.');
+      } else if (pc.connectionState === 'connected') {
+        setBanner('');
+      }
+    };
+
+    return peer;
+  }
+
+  async function handleSignal(fromId, data) {
+    const peer = state.peers.get(fromId);
+    if (!peer || !data) return;
+    const { pc } = peer;
+
+    try {
+      if (data.description) {
+        const description = data.description;
+        const offerCollision =
+          description.type === 'offer' && (peer.makingOffer || pc.signalingState !== 'stable');
+        peer.ignoreOffer = !peer.isPolite && offerCollision;
+        if (peer.ignoreOffer) return;
+
+        await pc.setRemoteDescription(description);
+
+        while (peer.pendingIce.length > 0) {
+          const candidate = peer.pendingIce.shift();
+          await pc.addIceCandidate(candidate);
+        }
+
+        if (description.type === 'offer') {
+          await pc.setLocalDescription();
+          sendWs({ type: 'signal', targetId: peer.id, data: { description: pc.localDescription } });
+        }
+      } else if (data.candidate) {
+        try {
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            await pc.addIceCandidate(data.candidate);
+          } else {
+            peer.pendingIce.push(data.candidate);
+          }
+        } catch (err) {
+          if (!peer.ignoreOffer) throw err;
+        }
+      }
+    } catch {
+      // Non-fatal signaling error
+    }
+  }
+
+  function startTimer() {
+    state.callStartedAt = Date.now();
+    clearInterval(state.timerHandle);
+    const el = $('call-timer');
+    el.textContent = '00:00';
+    state.timerHandle = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - state.callStartedAt) / 1000);
+      const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const secs = String(elapsed % 60).padStart(2, '0');
+      el.textContent = `${mins}:${secs}`;
+    }, 1000);
+  }
+
+  function stopTimer() {
+    clearInterval(state.timerHandle);
+    state.timerHandle = null;
+  }
+
+  function appendChatMessage(msg) {
+    const empty = $('chat-empty');
+    if (empty) empty.hidden = true;
+
+    const container = $('chat-messages');
+    const item = document.createElement('div');
+    item.className = 'chat-msg';
+
+    const head = document.createElement('div');
+    head.className = 'chat-msg-head';
+
+    const author = document.createElement('span');
+    author.className = 'chat-msg-author';
+    author.textContent = msg.peerId === state.selfPeerId ? `${msg.name} (вы)` : msg.name;
+
+    const time = document.createElement('span');
+    time.className = 'tabular';
+    const d = new Date(msg.ts || Date.now());
+    time.textContent = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.textContent = msg.text;
+
+    head.appendChild(author);
+    head.appendChild(time);
+    item.appendChild(head);
+    item.appendChild(body);
+    container.appendChild(item);
+    container.scrollTop = container.scrollHeight;
+
+    if (!state.chatOpen) {
+      state.unreadChat = true;
+      $('chat-unread-dot').hidden = false;
+    }
+  }
+
+  function setChatOpen(open) {
+    state.chatOpen = open;
+    $('chat-drawer').hidden = !open;
+    const btn = $('btn-call-chat');
+    btn.classList.toggle('is-active', open);
+    btn.setAttribute('aria-pressed', String(open));
+    if (open) {
+      state.unreadChat = false;
+      $('chat-unread-dot').hidden = true;
+      $('input-chat').focus();
+    }
+  }
+
+  function enterCall() {
+    const nameInput = $('input-display-name').value.trim();
+    state.displayName = nameInput || 'Гость';
+    if (nameInput) {
+      localStorage.setItem('sozvon_name', nameInput);
+    }
+
+    $('call-room-code').textContent = state.roomId;
+    setBanner('');
+    const stage = $('video-stage');
+    stage.innerHTML = '';
+    stage.appendChild(createTileElement('local', state.displayName, true));
+    refreshTile('local');
+    updateStageLayout();
+
+    // Reset chat
+    const chatMessages = $('chat-messages');
+    chatMessages.querySelectorAll('.chat-msg').forEach((n) => n.remove());
+    $('chat-empty').hidden = false;
+    setChatOpen(false);
+
+    showView('call');
+    startTimer();
+
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
+    state.ws = ws;
+
+    ws.addEventListener('open', () => {
+      sendWs({
+        type: 'join',
+        roomId: state.roomId,
+        name: state.displayName,
+        state: {
+          mic: state.micEnabled && state.hasAudioTrack,
+          cam: state.camEnabled && state.hasVideoTrack,
+          screen: false,
+        },
+      });
+    });
+
+    ws.addEventListener('message', (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'joined') {
+        state.selfPeerId = msg.peerId;
+        for (const peerInfo of msg.peers || []) {
+          ensurePeerConnection(peerInfo);
+        }
+        return;
+      }
+
+      if (msg.type === 'peer-joined') {
+        if (msg.peer && msg.peer.id !== state.selfPeerId) {
+          ensurePeerConnection(msg.peer);
+          showToast(`${msg.peer.name} подключился`);
+        }
+        return;
+      }
+
+      if (msg.type === 'peer-left') {
+        removePeer(msg.peerId);
+        return;
+      }
+
+      if (msg.type === 'peer-state') {
+        const peer = state.peers.get(msg.peerId);
+        if (peer && msg.state) {
+          peer.state = msg.state;
+          refreshTile(msg.peerId);
+        }
+        return;
+      }
+
+      if (msg.type === 'signal') {
+        handleSignal(msg.fromId, msg.data);
+        return;
+      }
+
+      if (msg.type === 'chat') {
+        appendChatMessage(msg);
+        return;
+      }
+
+      if (msg.type === 'error') {
+        setBanner(msg.message || 'Ошибка подключения');
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (state.ws === ws) {
+        setBanner('Связь с сервером комнаты прервана. Обновите страницу, чтобы переподключиться.');
+      }
+    });
+  }
+
+  function leaveCall(returnToLobby = true) {
+    stopTimer();
+    const ws = state.ws;
+    state.ws = null;
+    if (ws) {
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'leave' }));
+        }
+        ws.close();
+      } catch {
+        // ignore
+      }
+    }
+
+    for (const peerId of Array.from(state.peers.keys())) {
+      removePeer(peerId);
+    }
+    state.selfPeerId = null;
+
+    if (state.screenStream) {
+      state.screenStream.getTracks().forEach((t) => t.stop());
+      state.screenStream = null;
+      state.screenSharing = false;
+    }
+
+    if (returnToLobby && state.roomId) {
+      updateMediaButtons();
+      openLobby(state.roomId);
+    }
+  }
+
+  // Event bindings
+  $('btn-create-room').addEventListener('click', async () => {
+    const btn = $('btn-create-room');
+    const errorEl = $('home-error');
+    errorEl.hidden = true;
+    btn.disabled = true;
+
+    try {
+      const res = await fetch('/api/rooms', { method: 'POST' });
+      if (!res.ok) throw new Error('server');
+      const data = await res.json();
+      await openLobby(data.id);
+    } catch {
+      errorEl.textContent = 'Не удалось создать комнату. Проверьте соединение и попробуйте снова.';
+      errorEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('form-join-code').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = $('home-error');
+    const id = extractRoomId($('input-room-code').value);
+    if (!id) {
+      errorEl.textContent = 'Введите код вида abcd-efgh или вставьте ссылку на комнату.';
+      errorEl.hidden = false;
+      return;
+    }
+    errorEl.hidden = true;
+    await openLobby(id);
+  });
+
+  $('input-display-name').addEventListener('input', (e) => {
+    $('lobby-avatar').textContent = initialLetter(e.target.value || 'Г');
+  });
+
+  $('btn-lobby-home').addEventListener('click', goHome);
+  $('btn-lobby-copy').addEventListener('click', () => state.roomId && copyRoomLink(state.roomId));
+  $('btn-lobby-copy-link').addEventListener('click', () => state.roomId && copyRoomLink(state.roomId));
+  $('btn-call-copy').addEventListener('click', () => state.roomId && copyRoomLink(state.roomId));
+
+  $('btn-lobby-mic').addEventListener('click', toggleMic);
+  $('btn-lobby-cam').addEventListener('click', toggleCam);
+  $('btn-call-mic').addEventListener('click', toggleMic);
+  $('btn-call-cam').addEventListener('click', toggleCam);
+  $('btn-call-screen').addEventListener('click', toggleScreenShare);
+  $('btn-call-chat').addEventListener('click', () => setChatOpen(!state.chatOpen));
+  $('btn-chat-close').addEventListener('click', () => setChatOpen(false));
+  $('btn-call-leave').addEventListener('click', () => leaveCall(true));
+
+  $('form-enter-call').addEventListener('submit', (e) => {
+    e.preventDefault();
+    enterCall();
+  });
+
+  $('form-chat').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('input-chat');
+    const text = input.value.trim();
+    if (!text) return;
+    sendWs({ type: 'chat', text });
+    input.value = '';
+  });
+
+  window.addEventListener('popstate', () => {
+    const roomId = parseRoomFromUrl();
+    if (roomId) {
+      openLobby(roomId);
+    } else {
+      goHome();
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    leaveCall(false);
+    stopLocalMedia();
+  });
+
+  // Boot
+  (async () => {
+    await loadConfig();
+    const roomId = parseRoomFromUrl();
+    if (roomId) {
+      await openLobby(roomId);
+    } else {
+      showView('home');
+    }
+  })();
+})();

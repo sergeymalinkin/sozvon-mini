@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1013" />
+  <title>Созвон — видеозвонки по ссылке</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Icon sprite (Lucide via Iconify) -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M12 19v3m7-12v2a7 7 0 0 1-14 0v-2"/>
+        <rect width="6" height="13" x="9" y="2" rx="3"/>
+      </g>
+    </symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M12 19v3m3-12.66V5a3 3 0 0 0-5.68-1.33m7.63 13.28A7 7 0 0 1 5 12v-2m13.89 3.23A7 7 0 0 0 19 12v-2M2 2l20 20"/>
+        <path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>
+      </g>
+    </symbol>
+    <symbol id="i-video" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="m16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/>
+        <rect width="14" height="12" x="2" y="6" rx="2"/>
+      </g>
+    </symbol>
+    <symbol id="i-video-off" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2M2 2l20 20"/>
+    </symbol>
+    <symbol id="i-monitor-up" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="m9 10l3-3l3 3m-3 3V7"/>
+        <rect width="20" height="14" x="2" y="3" rx="2"/>
+        <path d="M12 17v4m-4 0h8"/>
+      </g>
+    </symbol>
+    <symbol id="i-monitor-off" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 17v4m5-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1.184-1.826M2 2l20 20M8 21h8M8.656 3H20a2 2 0 0 1 2 2v10a2 2 0 0 1-.293 1.042"/>
+    </symbol>
+    <symbol id="i-message-square" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/>
+    </symbol>
+    <symbol id="i-phone-off" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.1 13.9a14 14 0 0 0 3.732 2.668a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2a18 18 0 0 1-12.728-5.272M22 2L2 22m2.76-8.418A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233a14 14 0 0 0 .244.473"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+      </g>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 6L9 17l-5-5"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87"/>
+        <circle cx="9" cy="7" r="4"/>
+      </g>
+    </symbol>
+    <symbol id="i-send" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7v14"/>
+    </symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7l7 7l-7 7"/>
+    </symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+        <path d="m9 12l2 2l4-4"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 1. Home view -->
+  <main id="view-home" class="view view-home">
+    <header class="brand-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Созвон</span>
+      </div>
+      <span class="meta-pill">
+        <svg class="icon"><use href="#i-shield-check"/></svg>
+        Без регистрации · P2P
+      </span>
+    </header>
+
+    <section class="home-stage">
+      <div class="home-copy">
+        <h1>Видеозвонок в один клик по ссылке</h1>
+        <p class="lead">Создайте комнату и отправьте ссылку собеседнику. Видео и звук идут напрямую между браузерами — до 4 человек, без установки и аккаунтов.</p>
+
+        <div class="home-actions">
+          <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+            <svg class="icon"><use href="#i-plus"/></svg>
+            Создать комнату
+          </button>
+
+          <form id="form-join-code" class="join-inline" novalidate>
+            <input
+              id="input-room-code"
+              type="text"
+              placeholder="Код комнаты: abcd-efgh"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              aria-label="Код комнаты"
+            />
+            <button class="btn btn-secondary" type="submit" aria-label="Войти в комнату">
+              Войти
+              <svg class="icon"><use href="#i-arrow-right"/></svg>
+            </button>
+          </form>
+        </div>
+        <p id="home-error" class="inline-error" role="alert" hidden></p>
+
+        <ul class="home-facts">
+          <li>1-на-1 или до 4 участников</li>
+          <li>Показ экрана и встроенный чат</li>
+          <li>Работает на компьютере и телефоне</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- 2. Lobby view -->
+  <main id="view-lobby" class="view view-lobby" hidden>
+    <header class="brand-bar">
+      <button id="btn-lobby-home" class="brand brand-btn" type="button" aria-label="На главную">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Созвон</span>
+      </button>
+      <button id="btn-lobby-copy" class="btn btn-ghost btn-sm" type="button">
+        <svg class="icon"><use href="#i-copy"/></svg>
+        <span id="lobby-room-label" class="mono-code">----</span>
+      </button>
+    </header>
+
+    <section class="lobby-grid">
+      <div class="lobby-preview-wrap">
+        <div class="preview-frame">
+          <video id="lobby-video" autoplay playsinline muted></video>
+          <div id="lobby-placeholder" class="tile-placeholder" hidden>
+            <div class="avatar-circle" id="lobby-avatar">Г</div>
+            <p id="lobby-media-note">Камера выключена</p>
+          </div>
+          <div class="preview-controls">
+            <button id="btn-lobby-mic" class="ctrl-btn" type="button" aria-label="Микрофон" aria-pressed="true">
+              <svg class="icon"><use href="#i-mic"/></svg>
+            </button>
+            <button id="btn-lobby-cam" class="ctrl-btn" type="button" aria-label="Камера" aria-pressed="true">
+              <svg class="icon"><use href="#i-video"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <form id="form-enter-call" class="lobby-panel" novalidate>
+        <h2>Готовы подключиться?</h2>
+        <p class="panel-sub" id="lobby-occupancy">Проверяем комнату...</p>
+
+        <label class="field-label" for="input-display-name">Ваше имя</label>
+        <input
+          id="input-display-name"
+          type="text"
+          maxlength="40"
+          placeholder="Например, Сергей"
+          autocomplete="name"
+        />
+
+        <p id="lobby-error" class="inline-error" role="alert" hidden></p>
+
+        <div class="panel-actions">
+          <button id="btn-join-call" class="btn btn-primary btn-lg btn-block" type="submit">
+            Подключиться к созвону
+          </button>
+          <button id="btn-lobby-copy-link" class="btn btn-secondary btn-block" type="button">
+            <svg class="icon"><use href="#i-copy"/></svg>
+            Скопировать ссылку-приглашение
+          </button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- 3. Active call view -->
+  <div id="view-call" class="view view-call" hidden>
+    <header class="call-topbar">
+      <div class="topbar-left">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="call-room-code" class="mono-code">----</span>
+        <button id="btn-call-copy" class="btn btn-ghost btn-sm" type="button" title="Скопировать ссылку">
+          <svg class="icon"><use href="#i-copy"/></svg>
+          <span class="hide-sm">Ссылка</span>
+        </button>
+      </div>
+      <div class="topbar-right">
+        <span class="topbar-stat">
+          <svg class="icon"><use href="#i-users"/></svg>
+          <span id="call-peer-count">1</span>/4
+        </span>
+        <span id="call-timer" class="topbar-stat tabular">00:00</span>
+      </div>
+    </header>
+
+    <div id="call-banner" class="call-banner" role="alert" hidden></div>
+
+    <div class="call-body">
+      <section id="video-stage" class="video-stage" data-count="1" aria-label="Участники созвона">
+        <!-- Video tiles injected by app.js -->
+      </section>
+
+      <aside id="chat-drawer" class="chat-drawer" aria-label="Чат комнаты" hidden>
+        <div class="chat-header">
+          <span>Чат</span>
+          <button id="btn-chat-close" class="icon-btn" type="button" aria-label="Закрыть чат">
+            <svg class="icon"><use href="#i-x"/></svg>
+          </button>
+        </div>
+        <div id="chat-messages" class="chat-messages">
+          <p class="chat-empty" id="chat-empty">Сообщений пока нет. Напишите что-нибудь, если нужно скинуть ссылку или текст.</p>
+        </div>
+        <form id="form-chat" class="chat-form" novalidate>
+          <input
+            id="input-chat"
+            type="text"
+            maxlength="500"
+            placeholder="Написать сообщение..."
+            autocomplete="off"
+          />
+          <button class="icon-btn send-btn" type="submit" aria-label="Отправить">
+            <svg class="icon"><use href="#i-send"/></svg>
+          </button>
+        </form>
+      </aside>
+    </div>
+
+    <footer class="call-dock-wrap">
+      <nav class="call-dock" aria-label="Управление звонком">
+        <button id="btn-call-mic" class="dock-btn" type="button" aria-label="Микрофон" aria-pressed="true">
+          <svg class="icon"><use href="#i-mic"/></svg>
+          <span class="dock-label">Микрофон</span>
+        </button>
+        <button id="btn-call-cam" class="dock-btn" type="button" aria-label="Камера" aria-pressed="true">
+          <svg class="icon"><use href="#i-video"/></svg>
+          <span class="dock-label">Камера</span>
+        </button>
+        <button id="btn-call-screen" class="dock-btn" type="button" aria-label="Показать экран" aria-pressed="false">
+          <svg class="icon"><use href="#i-monitor-up"/></svg>
+          <span class="dock-label">Экран</span>
+        </button>
+        <button id="btn-call-chat" class="dock-btn" type="button" aria-label="Чат" aria-pressed="false">
+          <svg class="icon"><use href="#i-message-square"/></svg>
+          <span id="chat-unread-dot" class="unread-dot" hidden></span>
+          <span class="dock-label">Чат</span>
+        </button>
+        <button id="btn-call-leave" class="dock-btn dock-btn-danger" type="button" aria-label="Выйти из звонка">
+          <svg class="icon"><use href="#i-phone-off"/></svg>
+          <span class="dock-label">Выйти</span>
+        </button>
+      </nav>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
