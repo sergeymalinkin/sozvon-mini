@@ -1331,15 +1331,19 @@ input[type="text"]:focus {
   }
 
   .home-support {
-    margin: 12px 0 0;
+    margin: 14px 0 0;
     font-size: 0.8rem;
-    line-height: 1.4;
+    line-height: 1.5;
+  }
+
+  .home-support a {
+    text-underline-offset: 2px;
   }
 
   .home-vpn-note {
-    margin: 8px 0 0;
+    margin: 10px 0 0;
     font-size: 0.8rem;
-    line-height: 1.4;
+    line-height: 1.45;
     text-align: left;
   }
 
