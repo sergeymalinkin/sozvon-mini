@@ -748,6 +748,39 @@ input[type="text"]:focus {
   border-color: rgba(59, 130, 246, 0.4);
 }
 
+.dock-btn.is-recording {
+  background: rgba(229, 72, 77, 0.22);
+  color: #fecaca;
+  border-color: rgba(229, 72, 77, 0.48);
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(229, 72, 77, 0.16);
+  border: 1px solid rgba(229, 72, 77, 0.4);
+  color: #fecaca;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--danger);
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
 .dock-btn-danger {
   background: var(--danger);
   color: #fff;

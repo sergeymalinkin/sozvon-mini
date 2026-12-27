@@ -30,6 +30,18 @@
     unreadChat: false,
     callStartedAt: null,
     timerHandle: null,
+    // Recording state
+    isRecording: false,
+    recorder: null,
+    recChunks: [],
+    recCanvas: null,
+    recCtx: null,
+    recRaf: null,
+    recAudioCtx: null,
+    recAudioDest: null,
+    recAudioSources: new Map(),
+    recStartedAt: null,
+    recTimerHandle: null,
   };
 
   let toastTimer = null;
@@ -277,8 +289,320 @@
         mic: state.micEnabled && state.hasAudioTrack,
         cam: state.camEnabled && state.hasVideoTrack,
         screen: state.screenSharing,
+        recording: state.isRecording,
       },
     });
+  }
+
+  function updateRecordingIndicator() {
+    const recBtn = $('btn-call-rec');
+    const recBtnLabel = $('btn-call-rec-label');
+    const recBadge = $('call-rec-badge');
+    const recBadgeLabel = $('call-rec-label');
+
+    recBtn.classList.toggle('is-recording', state.isRecording);
+    recBtn.setAttribute('aria-pressed', String(state.isRecording));
+    setIcon(recBtn, state.isRecording ? 'i-square' : 'i-disc');
+    if (recBtnLabel) recBtnLabel.textContent = state.isRecording ? 'Стоп' : 'Запись';
+
+    const remoteRecording = Array.from(state.peers.values()).some((p) => p.state && p.state.recording);
+    if (state.isRecording) {
+      recBadge.hidden = false;
+      const elapsed = state.recStartedAt ? Math.floor((Date.now() - state.recStartedAt) / 1000) : 0;
+      const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const secs = String(elapsed % 60).padStart(2, '0');
+      recBadgeLabel.textContent = `REC ${mins}:${secs}`;
+    } else if (remoteRecording) {
+      recBadge.hidden = false;
+      recBadgeLabel.textContent = 'Идёт запись';
+    } else {
+      recBadge.hidden = true;
+    }
+  }
+
+  function connectAudioSourceForRecording(key, stream) {
+    if (!state.isRecording || !state.recAudioCtx || !state.recAudioDest || !stream) return;
+    const prev = state.recAudioSources.get(key);
+    if (prev) {
+      try { prev.disconnect(); } catch { /* ignore */ }
+      state.recAudioSources.delete(key);
+    }
+    if (stream.getAudioTracks().length === 0) return;
+    try {
+      const src = state.recAudioCtx.createMediaStreamSource(stream);
+      src.connect(state.recAudioDest);
+      state.recAudioSources.set(key, src);
+    } catch {
+      // Ignore if track not ready
+    }
+  }
+
+  function disconnectAudioSourceForRecording(key) {
+    const prev = state.recAudioSources.get(key);
+    if (!prev) return;
+    try { prev.disconnect(); } catch { /* ignore */ }
+    state.recAudioSources.delete(key);
+  }
+
+  function drawCoverVideo(ctx, video, x, y, w, h, mirror, contain) {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return false;
+
+    const targetRatio = w / h;
+    const srcRatio = vw / vh;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    if (contain) {
+      let dw = w;
+      let dh = h;
+      if (srcRatio > targetRatio) {
+        dh = w / srcRatio;
+      } else {
+        dw = h * srcRatio;
+      }
+      ctx.fillStyle = '#08090c';
+      ctx.fillRect(x, y, w, h);
+      ctx.drawImage(video, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    } else {
+      let sx = 0;
+      let sy = 0;
+      let sw = vw;
+      let sh = vh;
+      if (srcRatio > targetRatio) {
+        sw = vh * targetRatio;
+        sx = (vw - sw) / 2;
+      } else {
+        sh = vw / targetRatio;
+        sy = (vh - sh) / 2;
+      }
+      if (mirror) {
+        ctx.translate(x + w, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+      } else {
+        ctx.drawImage(video, sx, sy, sw, sh, x, y, w, h);
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function renderRecordingFrame() {
+    if (!state.isRecording || !state.recCtx || !state.recCanvas) return;
+    const ctx = state.recCtx;
+    const W = state.recCanvas.width;
+    const H = state.recCanvas.height;
+
+    ctx.fillStyle = '#0e1013';
+    ctx.fillRect(0, 0, W, H);
+
+    const tiles = [
+      {
+        id: 'local',
+        name: `${state.displayName} (вы)`,
+        mirror: !state.screenSharing,
+        contain: state.screenSharing,
+        showVideo: state.screenSharing || (state.camEnabled && state.hasVideoTrack),
+      },
+      ...Array.from(state.peers.values()).map((p) => ({
+        id: p.id,
+        name: p.name,
+        mirror: false,
+        contain: Boolean(p.state.screen),
+        showVideo: Boolean(p.state.screen || p.state.cam),
+      })),
+    ].slice(0, 4);
+
+    const pad = 16;
+    const gap = 14;
+    const cols = tiles.length === 1 ? 1 : 2;
+    const rows = tiles.length <= 2 ? 1 : 2;
+    const cellW = (W - pad * 2 - gap * (cols - 1)) / cols;
+    const cellH = (H - pad * 2 - gap * (rows - 1)) / rows;
+
+    tiles.forEach((t, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const x = pad + col * (cellW + gap);
+      const y = pad + row * (cellH + gap);
+
+      ctx.fillStyle = '#16191e';
+      ctx.fillRect(x, y, cellW, cellH);
+
+      const tileEl = document.getElementById(`tile-${t.id}`);
+      const videoEl = tileEl ? tileEl.querySelector('video') : null;
+      let drawn = false;
+      if (t.showVideo && videoEl && videoEl.readyState >= 2) {
+        drawn = drawCoverVideo(ctx, videoEl, x, y, cellW, cellH, t.mirror, t.contain);
+      }
+
+      if (!drawn) {
+        ctx.fillStyle = '#232833';
+        ctx.beginPath();
+        ctx.arc(x + cellW / 2, y + cellH / 2, 42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f3f5f8';
+        ctx.font = '700 34px Manrope, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(initialLetter(t.name), x + cellW / 2, y + cellH / 2 + 2);
+      }
+
+      // Name pill
+      ctx.font = '600 16px Manrope, sans-serif';
+      const label = t.name.slice(0, 28);
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(14, 16, 19, 0.76)';
+      ctx.fillRect(x + 12, y + cellH - 40, tw + 20, 28);
+      ctx.fillStyle = '#f3f5f8';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + 22, y + cellH - 26);
+    });
+
+    state.recRaf = requestAnimationFrame(renderRecordingFrame);
+  }
+
+  function pickRecordingMimeType() {
+    const candidates = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+    ];
+    for (const type of candidates) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(type)) return type;
+    }
+    return '';
+  }
+
+  function startRecording() {
+    if (state.isRecording) return;
+    if (!window.MediaRecorder) {
+      showToast('Браузер не поддерживает запись звонка');
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      showToast('Не удалось запустить запись');
+      return;
+    }
+
+    const canvasStream = canvas.captureStream(24);
+    const tracks = [...canvasStream.getVideoTracks()];
+
+    // Mix local + remote audio
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      const dest = audioCtx.createMediaStreamDestination();
+      state.recAudioCtx = audioCtx;
+      state.recAudioDest = dest;
+      state.recAudioSources = new Map();
+
+      if (state.localStream) {
+        connectAudioSourceForRecording('local', state.localStream);
+      }
+      for (const peer of state.peers.values()) {
+        connectAudioSourceForRecording(peer.id, peer.stream);
+      }
+      tracks.push(...dest.stream.getAudioTracks());
+    } catch {
+      // Fallback: video-only recording if AudioContext unavailable
+    }
+
+    const combinedStream = new MediaStream(tracks);
+    const mimeType = pickRecordingMimeType();
+    let recorder;
+    try {
+      recorder = mimeType
+        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2200000 })
+        : new MediaRecorder(combinedStream);
+    } catch {
+      showToast('Не удалось начать запись');
+      return;
+    }
+
+    state.recChunks = [];
+    state.recCanvas = canvas;
+    state.recCtx = ctx;
+    state.recorder = recorder;
+    state.isRecording = true;
+    state.recStartedAt = Date.now();
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) state.recChunks.push(e.data);
+    };
+
+    recorder.onstop = () => {
+      const blob = new Blob(state.recChunks, { type: mimeType || 'video/webm' });
+      if (blob.size > 0) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const filename = `sozvon-${state.roomId || 'call'}-${stamp}.webm`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast('Запись сохранена (.webm)');
+      }
+      state.recChunks = [];
+    };
+
+    recorder.start(1000);
+    renderRecordingFrame();
+    clearInterval(state.recTimerHandle);
+    state.recTimerHandle = setInterval(updateRecordingIndicator, 1000);
+    updateRecordingIndicator();
+    sendMediaState();
+    showToast('Запись началась');
+  }
+
+  function stopRecording() {
+    if (!state.isRecording) return;
+    state.isRecording = false;
+    clearInterval(state.recTimerHandle);
+    state.recTimerHandle = null;
+    if (state.recRaf) {
+      cancelAnimationFrame(state.recRaf);
+      state.recRaf = null;
+    }
+    if (state.recorder && state.recorder.state !== 'inactive') {
+      try { state.recorder.stop(); } catch { /* ignore */ }
+    }
+    state.recorder = null;
+    state.recAudioSources.forEach((src) => {
+      try { src.disconnect(); } catch { /* ignore */ }
+    });
+    state.recAudioSources.clear();
+    if (state.recAudioCtx) {
+      state.recAudioCtx.close().catch(() => {});
+      state.recAudioCtx = null;
+      state.recAudioDest = null;
+    }
+    state.recCanvas = null;
+    state.recCtx = null;
+    state.recStartedAt = null;
+    updateRecordingIndicator();
+    sendMediaState();
+  }
+
+  function toggleRecording() {
+    if (state.isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
   }
 
   function toggleMic() {
@@ -450,6 +774,7 @@
   function removePeer(peerId) {
     const peer = state.peers.get(peerId);
     if (!peer) return;
+    disconnectAudioSourceForRecording(peerId);
     try {
       peer.pc.close();
     } catch {
@@ -459,6 +784,7 @@
     const tile = document.getElementById(`tile-${peerId}`);
     if (tile) tile.remove();
     updateStageLayout();
+    updateRecordingIndicator();
   }
 
   function ensurePeerConnection(peerInfo) {
@@ -513,6 +839,7 @@
       } else {
         peer.stream.addTrack(event.track);
       }
+      connectAudioSourceForRecording(peer.id, peer.stream);
       refreshTile(peer.id);
     };
 
@@ -728,6 +1055,7 @@
         if (peer && msg.state) {
           peer.state = msg.state;
           refreshTile(msg.peerId);
+          updateRecordingIndicator();
         }
         return;
       }
@@ -755,6 +1083,7 @@
   }
 
   function leaveCall(returnToLobby = true) {
+    stopRecording();
     stopTimer();
     const ws = state.ws;
     state.ws = null;
@@ -833,6 +1162,7 @@
   $('btn-call-mic').addEventListener('click', toggleMic);
   $('btn-call-cam').addEventListener('click', toggleCam);
   $('btn-call-screen').addEventListener('click', toggleScreenShare);
+  $('btn-call-rec').addEventListener('click', toggleRecording);
   $('btn-call-chat').addEventListener('click', () => setChatOpen(!state.chatOpen));
   $('btn-chat-close').addEventListener('click', () => setChatOpen(false));
   $('btn-call-leave').addEventListener('click', () => leaveCall(true));

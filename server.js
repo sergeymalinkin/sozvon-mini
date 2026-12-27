@@ -204,6 +204,7 @@ wss.on('connection', (ws) => {
         mic: Boolean(msg.state?.mic),
         cam: Boolean(msg.state?.cam),
         screen: false,
+        recording: false,
       };
 
       const existingPeers = Array.from(room.values()).map((p) => ({
@@ -259,6 +260,7 @@ wss.on('connection', (ws) => {
         mic: Boolean(msg.state?.mic),
         cam: Boolean(msg.state?.cam),
         screen: Boolean(msg.state?.screen),
+        recording: Boolean(msg.state?.recording),
       };
       broadcast(
         room,

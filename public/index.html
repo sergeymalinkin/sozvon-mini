@@ -83,6 +83,15 @@
         <path d="m9 12l2 2l4-4"/>
       </g>
     </symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="12" r="2"/>
+      </g>
+    </symbol>
+    <symbol id="i-square" viewBox="0 0 24 24">
+      <rect width="18" height="18" x="3" y="3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" rx="2"/>
+    </symbol>
   </svg>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -210,6 +219,10 @@
         </button>
       </div>
       <div class="topbar-right">
+        <span id="call-rec-badge" class="rec-badge" hidden>
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span id="call-rec-label">Запись</span>
+        </span>
         <span class="topbar-stat">
           <svg class="icon"><use href="#i-users"/></svg>
           <span id="call-peer-count">1</span>/4
@@ -263,6 +276,10 @@
         <button id="btn-call-screen" class="dock-btn" type="button" aria-label="Показать экран" aria-pressed="false">
           <svg class="icon"><use href="#i-monitor-up"/></svg>
           <span class="dock-label">Экран</span>
+        </button>
+        <button id="btn-call-rec" class="dock-btn" type="button" aria-label="Записать созвон" aria-pressed="false">
+          <svg class="icon"><use href="#i-disc"/></svg>
+          <span class="dock-label" id="btn-call-rec-label">Запись</span>
         </button>
         <button id="btn-call-chat" class="dock-btn" type="button" aria-label="Чат" aria-pressed="false">
           <svg class="icon"><use href="#i-message-square"/></svg>
