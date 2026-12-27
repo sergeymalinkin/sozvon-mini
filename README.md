@@ -1,7 +1,7 @@
 # Созвон по ссылке (`sozvon-mini`)
 
-[![Скачано всего](https://img.shields.io/github/downloads/sergeymalinkin/sozvon-mini/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D0%BD%D0%BE%20%D0%B2%D1%81%D0%B5%D0%B3%D0%BE&color=5a6b47)](https://github.com/sergeymalinkin/sozvon-mini/releases)
-[![GitHub Stars](https://img.shields.io/github/stars/sergeymalinkin/sozvon-mini?label=Stars&color=1e211e)](https://github.com/sergeymalinkin/sozvon-mini)
+[![Скачано всего](https://badgen.net/github/assets-dl/sergeymalinkin/sozvon-mini?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D0%BD%D0%BE%20%D0%B2%D1%81%D0%B5%D0%B3%D0%BE&color=5a6b47)](https://github.com/sergeymalinkin/sozvon-mini/releases)
+[![GitHub Stars](https://badgen.net/github/stars/sergeymalinkin/sozvon-mini?label=Stars&color=1e211e)](https://github.com/sergeymalinkin/sozvon-mini)
 [![Live](https://img.shields.io/badge/Live-sozvon.malinkin.pro-5a6b47)](https://sozvon.malinkin.pro)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5a6b47)](https://opensource.org/licenses/MIT)
 
