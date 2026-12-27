@@ -4,8 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f7f6f2" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Созвон" />
   <title>Созвон по ссылке — Сергей Малинкин</title>
-  <link rel="icon" href="https://malinkin.pro/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/styles.css?v=5" />
 </head>
 <body>
@@ -148,6 +152,7 @@
         <p class="home-support">
           Сервис бесплатный для всех. Если пригодился —
           <a href="https://yoomoney.ru/fundraise/1MEENF7AU7T.261227" target="_blank" rel="noopener">можно поблагодарить и поддержать сервер <span aria-hidden="true">↗</span></a>
+          <span id="pwa-install-wrap" hidden> · <button id="btn-pwa-install" class="text-btn" type="button">Установить на устройство</button></span>
         </p>
       </div>
     </section>
@@ -307,6 +312,6 @@
   </div>
 
   <script src="/vendor/livekit-client.umd.min.js"></script>
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>

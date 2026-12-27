@@ -1518,6 +1518,32 @@
 
   // Boot
   (async () => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    let deferredPrompt = null;
+    const installWrap = $('pwa-install-wrap');
+    const installBtn = $('btn-pwa-install');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installWrap) installWrap.hidden = false;
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => {});
+        deferredPrompt = null;
+        if (installWrap) installWrap.hidden = true;
+      });
+    }
+    window.addEventListener('appinstalled', () => {
+      if (installWrap) installWrap.hidden = true;
+      showToast('Созвон установлен на устройство');
+    });
+
     await loadConfig();
     const roomId = parseRoomFromUrl();
     if (roomId) {

@@ -496,6 +496,24 @@ input[type="text"]:focus {
   text-decoration-color: var(--ink);
 }
 
+.text-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--olive-deep);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(90, 107, 71, 0.45);
+}
+
+.text-btn:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
 /* 2. Lobby View */
 .view-lobby {
   min-height: 100dvh;
