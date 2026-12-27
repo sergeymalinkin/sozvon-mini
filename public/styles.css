@@ -1217,10 +1217,33 @@ input[type="text"]:focus {
     font-size: 1.5rem;
   }
 
-  .video-stage[data-count="2"],
+  .video-stage {
+    align-content: stretch;
+    height: 100%;
+    width: 100%;
+  }
+
+  .video-stage[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .video-stage[data-count="2"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
   .video-stage[data-count="3"],
   .video-stage[data-count="4"] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .video-tile {
+    aspect-ratio: auto;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
   }
 
   .chat-drawer {
