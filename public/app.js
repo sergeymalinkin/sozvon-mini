@@ -1374,14 +1374,14 @@
 
     room.on(LK.RoomEvent.Disconnected, () => {
       if (state.lkRoom === room) {
-        setBanner('Соединение с комнатой прервано. Если у вас включён VPN — попробуйте выключить его и обновить страницу.');
+        setBanner('Соединение с комнатой прервано. Если включён VPN — выключите его или добавьте sozvon.malinkin.pro в исключения.');
       }
     });
 
     try {
       await room.connect(tokenData.url, tokenData.token);
     } catch {
-      setBanner('Не удалось подключиться к серверу. Если у вас включён VPN — выключите его и обновите страницу.');
+      setBanner('Не удалось подключиться к серверу. Если включён VPN — выключите его или добавьте sozvon.malinkin.pro в исключения.');
       return;
     }
 
