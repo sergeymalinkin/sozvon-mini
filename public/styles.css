@@ -1255,7 +1255,7 @@ input[type="text"]:focus {
 
   .home-stage {
     flex: 1;
-    padding: 20px 18px max(22px, env(safe-area-inset-bottom));
+    padding: 20px 20px max(24px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -1265,32 +1265,34 @@ input[type="text"]:focus {
     flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center;
+    gap: 0;
   }
 
   .home-copy h1 {
-    font-size: 2.1rem;
+    font-size: 2.35rem;
     line-height: 1.08;
-    margin: auto 0 12px;
+    margin: 0 0 14px;
   }
 
   .lead {
-    font-size: 0.96rem;
-    line-height: 1.52;
-    margin: 0 0 22px;
+    font-size: 1rem;
+    line-height: 1.55;
+    margin: 0 0 26px;
   }
 
   .home-actions {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-    margin-bottom: auto;
+    margin-bottom: 0;
   }
 
   .home-actions > .btn,
   .join-inline input,
   .join-inline .btn {
-    min-height: 46px;
+    min-height: 48px;
+    font-size: 0.95rem;
   }
 
   .home-actions > .btn {
@@ -1317,17 +1319,24 @@ input[type="text"]:focus {
   }
 
   .home-facts {
-    margin: 24px 0 0;
-    padding: 16px 0 0;
+    margin: 34px 0 0;
+    padding: 20px 0 0;
     gap: 8px 18px;
-    font-size: 0.85rem;
-    line-height: 1.4;
+    font-size: 0.875rem;
+    line-height: 1.45;
   }
 
   .home-support {
-    margin: 14px 0 0;
-    font-size: 0.82rem;
-    line-height: 1.42;
+    margin: 16px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .home-vpn-note {
+    margin: 8px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    text-align: left;
   }
 
   .call-topbar {
