@@ -654,11 +654,18 @@
   }
 
   function pickRecordingMimeType() {
-    const candidates = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm',
-    ];
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+    const candidates = isAndroid
+      ? [
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+          'video/webm;codecs=vp9,opus',
+        ]
+      : [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+        ];
     for (const type of candidates) {
       if (window.MediaRecorder && MediaRecorder.isTypeSupported(type)) return type;
     }
@@ -709,12 +716,14 @@
 
     const combinedStream = new MediaStream(tracks);
     const preferredMime = pickRecordingMimeType();
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
     let mimeType = preferredMime;
     let recorder;
     try {
-      recorder = mimeType
-        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2200000 })
-        : new MediaRecorder(combinedStream);
+      const opts = mimeType
+        ? (isAndroid ? { mimeType } : { mimeType, videoBitsPerSecond: 2200000 })
+        : undefined;
+      recorder = opts ? new MediaRecorder(combinedStream, opts) : new MediaRecorder(combinedStream);
     } catch {
       try {
         mimeType = '';
@@ -752,7 +761,7 @@
         }
         showRecordingReadyCard(blob, filename);
       } else {
-        showToast('Запись пуста — попробуйте ещё раз');
+        showToast(`Запись пуста (${mimeType || 'default'}) — попробуйте записать хотя бы 2–3 сек.`);
       }
       state.recChunks = [];
     };
