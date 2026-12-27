@@ -168,6 +168,13 @@
       previewVideo.removeAttribute('src');
     }
     if (meta) meta.textContent = `${filename} · ${formatBytes(blob.size)}`;
+    const hint = $('rec-ready-hint');
+    if (hint) {
+      const isApp = Boolean(window.SozvonAndroid && typeof window.SozvonAndroid.saveBase64File === 'function');
+      hint.textContent = isApp
+        ? 'Файл уже сохранён в папку «Загрузки (Downloads)».'
+        : 'Нажмите «Сохранить файл», чтобы скачать запись в папку «Загрузки» браузера.';
+    }
     if (dlBtn) {
       dlBtn.hidden = false;
       dlBtn.disabled = false;
@@ -231,14 +238,19 @@
     showToast('На телефоне: «Мои файлы» → «Загрузки» (Downloads). На ПК: Ctrl + J.');
   });
   $('btn-rec-share')?.addEventListener('click', async () => {
-    if (!lastRecording || !navigator.share) return;
+    if (!lastRecording) return;
+    if (!navigator.share) {
+      showToast('Браузер не поддерживает «Поделиться» — файл лежит в папке «Загрузки».');
+      return;
+    }
     try {
       const file = new File([lastRecording.blob], lastRecording.filename, {
         type: lastRecording.blob.type || 'video/webm',
       });
       await navigator.share({ files: [file], title: lastRecording.filename });
-    } catch {
-      // User cancelled share sheet
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      showToast('Этот браузер не даёт отправить .webm напрямую — файл уже сохранён в папке «Загрузки».');
     }
   });
 
