@@ -92,9 +92,11 @@
             setRecCardStatus(`Сохранено в папку «Загрузки (Downloads)».`);
             if (dlBtn) dlBtn.hidden = true;
             if (openBtn) {
-              openBtn.textContent = 'Открыть запись';
+              openBtn.textContent = 'Посмотреть запись';
               openBtn.hidden = false;
             }
+            const folderBtn = $('btn-rec-folder');
+            if (folderBtn) folderBtn.hidden = false;
           } else {
             setRecCardStatus(`Ошибка сохранения (${resp || 'неизвестно'}). Попробуйте «Поделиться».`, true);
             if (dlBtn) {
@@ -154,6 +156,7 @@
     const meta = $('rec-ready-meta');
     const dlBtn = $('btn-rec-download');
     const openBtn = $('btn-rec-open');
+    const folderBtn = $('btn-rec-folder');
     const shareBtn = $('btn-rec-share');
     const previewVideo = $('rec-preview-video');
     if (previewBlobUrl) {
@@ -171,6 +174,7 @@
       dlBtn.textContent = 'Сохранить файл';
     }
     if (openBtn) openBtn.hidden = true;
+    if (folderBtn) folderBtn.hidden = true;
     setRecCardStatus('');
     if (shareBtn) {
       let canShare = false;
@@ -205,7 +209,6 @@
     if (lastRecording) saveBlobToDevice(lastRecording.blob, lastRecording.filename);
   });
   $('btn-rec-open')?.addEventListener('click', () => {
-    // Always show instant inline player inside the card so user can watch immediately
     const previewVideo = $('rec-preview-video');
     if (lastRecording && previewVideo) {
       if (!previewBlobUrl) {
@@ -215,9 +218,17 @@
       previewVideo.hidden = false;
       previewVideo.play().catch(() => {});
     }
-    if (window.SozvonAndroid && typeof window.SozvonAndroid.openSavedFile === 'function' && lastSavedUri) {
-      window.SozvonAndroid.openSavedFile(lastSavedUri);
+  });
+  $('btn-rec-folder')?.addEventListener('click', () => {
+    if (window.SozvonAndroid && typeof window.SozvonAndroid.openDownloadsFolder === 'function') {
+      window.SozvonAndroid.openDownloadsFolder();
+      return;
     }
+    if (window.SozvonAndroid && typeof window.SozvonAndroid.openSavedFile === 'function') {
+      window.SozvonAndroid.openSavedFile('');
+      return;
+    }
+    showToast('На телефоне: «Мои файлы» → «Загрузки» (Downloads). На ПК: Ctrl + J.');
   });
   $('btn-rec-share')?.addEventListener('click', async () => {
     if (!lastRecording || !navigator.share) return;

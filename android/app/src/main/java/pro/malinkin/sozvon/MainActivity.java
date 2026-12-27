@@ -86,6 +86,20 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public boolean openDownloadsFolder() {
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent dlIntent = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+                    dlIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(dlIntent);
+                } catch (Exception ignored) {
+                    // Fallback to generic Downloads file manager
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
         public boolean openSavedFile(String uriString) {
             activity.runOnUiThread(() -> {
                 try {
