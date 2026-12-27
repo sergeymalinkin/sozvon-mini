@@ -7,7 +7,7 @@
 
 Бесплатный веб-сервис видеозвонков по ссылке без регистрации, без рекламы и без VPN — **до 20 участников в одной комнате** (через собственный **LiveKit SFU**), с автоматическим откатом в P2P при локальном запуске.
 
-Живая версия: **[sozvon.malinkin.pro](https://sozvon.malinkin.pro)** · Страница проекта: **[malinkin.pro/projects/#sozvon-web](https://malinkin.pro/projects/#sozvon-web)**
+Живая версия: **[sozvon.malinkin.pro](https://sozvon.malinkin.pro)** · Страница проекта: **[malinkin.pro/projects/#sozvon-web](https://malinkin.pro/projects/#sozvon-web)** · [Поблагодарить и поддержать сервер](https://yoomoney.ru/fundraise/1MEENF7AU7T.261227)
 
 ## Возможности
 

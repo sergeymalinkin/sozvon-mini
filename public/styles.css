@@ -476,6 +476,26 @@ input[type="text"]:focus {
   background: var(--olive);
 }
 
+.home-support {
+  margin: 22px 0 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.home-support a {
+  color: var(--olive-deep);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(90, 107, 71, 0.45);
+  transition: color 150ms var(--ease), text-decoration-color 150ms var(--ease);
+}
+
+.home-support a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
 /* 2. Lobby View */
 .view-lobby {
   min-height: 100dvh;
