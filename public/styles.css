@@ -773,12 +773,6 @@ input[type="text"]:focus {
   height: 7px;
   border-radius: 999px;
   background: var(--danger);
-  animation: rec-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes rec-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
 }
 
 .dock-btn-danger {
