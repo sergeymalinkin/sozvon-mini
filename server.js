@@ -26,7 +26,7 @@ app.use((req, res, next) => {
 });
 
 const publicDir = path.join(__dirname, 'public');
-app.use(express.static(publicDir, { maxAge: '1h', etag: true }));
+app.use(express.static(publicDir, { maxAge: 0, etag: true }));
 
 /** @type {Map<string, Map<string, { id: string, name: string, ws: WebSocket, state: { mic: boolean, cam: boolean, screen: boolean }, isAlive: boolean }>>} */
 const rooms = new Map();

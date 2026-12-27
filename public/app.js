@@ -321,7 +321,7 @@
   }
 
   function connectAudioSourceForRecording(key, stream) {
-    if (!state.isRecording || !state.recAudioCtx || !state.recAudioDest || !stream) return;
+    if (!state.recAudioCtx || !state.recAudioDest || !stream) return;
     const prev = state.recAudioSources.get(key);
     if (prev) {
       try { prev.disconnect(); } catch { /* ignore */ }
@@ -502,6 +502,9 @@
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       const audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
       const dest = audioCtx.createMediaStreamDestination();
       state.recAudioCtx = audioCtx;
       state.recAudioDest = dest;
@@ -519,15 +522,21 @@
     }
 
     const combinedStream = new MediaStream(tracks);
-    const mimeType = pickRecordingMimeType();
+    const preferredMime = pickRecordingMimeType();
+    let mimeType = preferredMime;
     let recorder;
     try {
       recorder = mimeType
         ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2200000 })
         : new MediaRecorder(combinedStream);
     } catch {
-      showToast('Не удалось начать запись');
-      return;
+      try {
+        mimeType = '';
+        recorder = new MediaRecorder(combinedStream);
+      } catch (err) {
+        showToast(`Ошибка записи: ${err?.message || 'не поддерживается'}`);
+        return;
+      }
     }
 
     state.recChunks = [];
@@ -541,8 +550,14 @@
       if (e.data && e.data.size > 0) state.recChunks.push(e.data);
     };
 
+    recorder.onerror = (e) => {
+      const msg = e?.error?.message || 'ошибка MediaRecorder';
+      showToast(`Запись прервана: ${msg}`);
+      stopRecording();
+    };
+
     recorder.onstop = () => {
-      const blob = new Blob(state.recChunks, { type: mimeType || 'video/webm' });
+      const blob = new Blob(state.recChunks, { type: mimeType || recorder.mimeType || 'video/webm' });
       if (blob.size > 0) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `sozvon-${state.roomId || 'call'}-${stamp}.webm`;
@@ -555,12 +570,22 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
         showToast('Запись сохранена (.webm)');
+      } else {
+        showToast('Запись пуста — попробуйте ещё раз');
       }
       state.recChunks = [];
     };
 
-    recorder.start(1000);
+    // Draw initial frame before starting so captureStream has immediate content
     renderRecordingFrame();
+    try {
+      recorder.start(1000);
+    } catch (err) {
+      stopRecording();
+      showToast(`Не удалось стартовать запись: ${err?.message || 'ошибка'}`);
+      return;
+    }
+
     clearInterval(state.recTimerHandle);
     state.recTimerHandle = setInterval(updateRecordingIndicator, 1000);
     updateRecordingIndicator();
