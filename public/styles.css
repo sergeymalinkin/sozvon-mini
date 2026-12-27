@@ -647,6 +647,12 @@ input[type="text"]:focus {
   text-align: center;
 }
 
+.home-vpn-note {
+  text-align: left;
+  margin-top: 8px;
+  font-size: 0.78rem;
+}
+
 /* Tile placeholder (inside dark video frames) */
 .tile-placeholder {
   position: absolute;
