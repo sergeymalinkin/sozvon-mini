@@ -348,7 +348,7 @@
     const factMax = $('fact-max-peers');
     const callMax = $('call-max-peers');
     if (brandSub) {
-      brandSub.textContent = 'Бесплатно · Без VPN';
+      brandSub.textContent = 'Бесплатно · До 20 человек';
     }
     if (heroMax) heroMax.textContent = String(state.maxPeers);
     if (factMax) factMax.textContent = `До ${state.maxPeers} участников в комнате`;
@@ -1504,14 +1504,14 @@
 
     room.on(LK.RoomEvent.Disconnected, () => {
       if (state.lkRoom === room) {
-        setBanner('Соединение с комнатой прервано. Если включён VPN — выключите его или добавьте sozvon.malinkin.pro в исключения.');
+        setBanner('Соединение с комнатой прервано. Проверьте интернет и обновите страницу.');
       }
     });
 
     try {
       await room.connect(tokenData.url, tokenData.token);
     } catch {
-      setBanner('Не удалось подключиться к серверу. Если включён VPN — выключите его или добавьте sozvon.malinkin.pro в исключения.');
+      setBanner('Не удалось подключиться к серверу. Проверьте интернет и попробуйте снова.');
       return;
     }
 
