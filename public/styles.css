@@ -729,6 +729,40 @@ input[type="text"]:focus {
   white-space: nowrap;
 }
 
+.call-audio-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: var(--olive-soft);
+  border-bottom: 1px solid #c5cfaf;
+  color: var(--olive-deep);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.audio-enable-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--olive);
+  background: var(--olive);
+  color: #fdfdf9;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.audio-enable-btn:hover {
+  background: var(--olive-deep);
+}
+
 .call-screen-bar {
   flex-shrink: 0;
   display: flex;

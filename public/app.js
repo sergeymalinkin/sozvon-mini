@@ -1237,6 +1237,11 @@
 
     const peer = state.peers.get(id);
     if (!peer) return;
+    // In LiveKit mode, remote audio plays through its own dedicated <audio> element in #audio-bin
+    // so hiding/showing the <video> tile never silences a participant after Ctrl+F5 or camera-off.
+    if (state.mode === 'livekit') {
+      video.muted = true;
+    }
     if (video.srcObject !== peer.stream) {
       video.srcObject = peer.stream;
     }
@@ -1245,12 +1250,20 @@
     video.hidden = !showVideo;
     placeholder.hidden = showVideo;
     mutedIcon.style.display = peer.state.mic ? 'none' : 'block';
+    if (showVideo) {
+      video.play().catch(() => {});
+    }
   }
 
   function removePeer(peerId) {
     const peer = state.peers.get(peerId);
     if (!peer) return;
     disconnectAudioSourceForRecording(peerId);
+    if (peer.audioEl) {
+      try { peer.audioEl.srcObject = null; } catch { /* ignore */ }
+      peer.audioEl.remove();
+      peer.audioEl = null;
+    }
     if (peer.pc) {
       try {
         peer.pc.close();
@@ -1497,6 +1510,13 @@
     return peer;
   }
 
+  function updateAudioPlaybackBanner() {
+    const bar = $('call-audio-bar');
+    if (!bar) return;
+    const blocked = Boolean(state.mode === 'livekit' && state.lkRoom && !state.lkRoom.canPlaybackAudio);
+    bar.hidden = !blocked;
+  }
+
   function attachLkRemoteTrack(track, publication, participant) {
     const peer = syncLkPeerState(participant);
     if (!track || !track.mediaStreamTrack) return;
@@ -1508,6 +1528,23 @@
     } else if (track.kind === 'audio') {
       peer.stream.getAudioTracks().forEach((t) => peer.stream.removeTrack(t));
       peer.stream.addTrack(track.mediaStreamTrack);
+      // Dedicated <audio> element independent of <video> visibility / Ctrl+F5 autoplay quirks
+      const bin = $('audio-bin');
+      if (bin) {
+        if (peer.audioEl) {
+          try { peer.audioEl.srcObject = null; } catch { /* ignore */ }
+          peer.audioEl.remove();
+        }
+        const audioEl = track.attach();
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        audioEl.volume = 1;
+        peer.audioEl = audioEl;
+        bin.appendChild(audioEl);
+        audioEl.play().catch(() => {
+          updateAudioPlaybackBanner();
+        });
+      }
       connectAudioSourceForRecording(peer.id, peer.stream);
       peer.state.mic = !publication.isMuted;
     }
@@ -1525,6 +1562,11 @@
         peer.state.cam = false;
       }
     } else if (track.kind === 'audio') {
+      if (peer.audioEl) {
+        try { track.detach(peer.audioEl); } catch { /* ignore */ }
+        peer.audioEl.remove();
+        peer.audioEl = null;
+      }
       disconnectAudioSourceForRecording(peer.id);
       peer.state.mic = false;
     }
@@ -1626,8 +1668,14 @@
       }
     });
 
+    room.on(LK.RoomEvent.AudioPlaybackStatusChanged, () => {
+      updateAudioPlaybackBanner();
+    });
+
     try {
       await room.connect(tokenData.url, tokenData.token);
+      await room.startAudio().catch(() => {});
+      updateAudioPlaybackBanner();
     } catch {
       setBanner('Не удалось подключиться к серверу. Проверьте интернет и попробуйте снова.');
       return;
@@ -1861,6 +1909,21 @@
   $('btn-lobby-cam').addEventListener('click', toggleCam);
   $('btn-call-mic').addEventListener('click', toggleMic);
   $('btn-call-cam').addEventListener('click', toggleCam);
+  $('btn-enable-audio')?.addEventListener('click', async () => {
+    if (!state.lkRoom) return;
+    try {
+      await state.lkRoom.startAudio();
+    } catch {
+      // ignore
+    }
+    state.peers.forEach((peer) => {
+      if (peer.audioEl) {
+        peer.audioEl.play().catch(() => {});
+      }
+    });
+    updateAudioPlaybackBanner();
+  });
+
   $('btn-call-screen').addEventListener('click', toggleScreenShare);
   $('btn-screen-bar-stop')?.addEventListener('click', () => {
     if (state.screenSharing) toggleScreenShare();
