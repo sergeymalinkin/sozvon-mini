@@ -27,6 +27,7 @@
     screenSharing: false,
     hasAudioTrack: false,
     hasVideoTrack: false,
+    handRaised: false,
     focusedTileId: null,
     ws: null,
     /** @type {Map<string, { pc: RTCPeerConnection, name: string, state: { mic: boolean, cam: boolean, screen: boolean }, stream: MediaStream, pendingIce: RTCIceCandidateInit[], makingOffer: boolean, ignoreOffer: boolean, isPolite: boolean }>} */
@@ -90,6 +91,10 @@
         // Soft incoming notification chime
         beep(587.33, 0, 0.11, 0.075, 'sine');
         beep(880, 0.09, 0.18, 0.07, 'sine');
+      } else if (kind === 'hand-raise') {
+        // Gentle attention ping when someone raises a hand
+        beep(740, 0, 0.09, 0.065, 'sine');
+        beep(987.77, 0.08, 0.15, 0.06, 'sine');
       }
     } catch {
       // Non-fatal if browser blocks audio
@@ -466,6 +471,12 @@
     const screenBar = $('call-screen-bar');
     if (screenBar) screenBar.hidden = !state.screenSharing;
 
+    const callHand = $('btn-call-hand');
+    if (callHand) {
+      callHand.classList.toggle('is-active', state.handRaised);
+      callHand.setAttribute('aria-pressed', String(state.handRaised));
+    }
+
     const lobbyVideo = $('lobby-video');
     const lobbyPlaceholder = $('lobby-placeholder');
     lobbyPlaceholder.hidden = camOn;
@@ -579,8 +590,20 @@
         cam: state.camEnabled && state.hasVideoTrack,
         screen: state.screenSharing,
         recording: state.isRecording,
+        hand: state.handRaised,
       },
     });
+  }
+
+  function toggleHand() {
+    state.handRaised = !state.handRaised;
+    if (state.handRaised) {
+      playUiSound('hand-raise');
+      showToast('Вы подняли руку');
+    }
+    updateMediaButtons();
+    refreshTile('local');
+    sendMediaState();
   }
 
   function updateRecordingIndicator() {
@@ -1206,8 +1229,23 @@
     hintSpan.className = 'tile-expand-hint';
     hintSpan.textContent = 'На весь экран';
 
+    const handBadge = document.createElement('span');
+    handBadge.className = 'tile-hand-badge';
+    handBadge.hidden = true;
+    const handSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    handSvg.setAttribute('class', 'icon');
+    handSvg.setAttribute('aria-hidden', 'true');
+    const handUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    handUse.setAttribute('href', '#i-hand');
+    handSvg.appendChild(handUse);
+    const handTxt = document.createElement('span');
+    handTxt.textContent = 'Рука';
+    handBadge.appendChild(handSvg);
+    handBadge.appendChild(handTxt);
+
     tile.appendChild(video);
     tile.appendChild(placeholder);
+    tile.appendChild(handBadge);
     tile.appendChild(hintSpan);
     tile.appendChild(meta);
 
@@ -1232,6 +1270,9 @@
       video.hidden = !showVideo;
       placeholder.hidden = showVideo;
       mutedIcon.style.display = state.micEnabled && state.hasAudioTrack ? 'none' : 'block';
+      const handBadge = tile.querySelector('.tile-hand-badge');
+      if (handBadge) handBadge.hidden = !state.handRaised;
+      tile.classList.toggle('has-hand', Boolean(state.handRaised));
       return;
     }
 
@@ -1250,6 +1291,9 @@
     video.hidden = !showVideo;
     placeholder.hidden = showVideo;
     mutedIcon.style.display = peer.state.mic ? 'none' : 'block';
+    const handBadge = tile.querySelector('.tile-hand-badge');
+    if (handBadge) handBadge.hidden = !peer.state.hand;
+    tile.classList.toggle('has-hand', Boolean(peer.state.hand));
     if (showVideo) {
       video.play().catch(() => {});
     }
@@ -1657,7 +1701,14 @@
         });
       } else if (msg.type === 'state' && msg.state) {
         const peer = syncLkPeerState(participant);
+        const wasHand = Boolean(peer.state.hand);
         peer.state.recording = Boolean(msg.state.recording);
+        peer.state.hand = Boolean(msg.state.hand);
+        if (!wasHand && peer.state.hand) {
+          playUiSound('hand-raise');
+          showToast(`${peer.name} поднял руку`);
+        }
+        refreshTile(peer.id);
         updateRecordingIndicator();
       }
     });
@@ -1822,6 +1873,7 @@
   }
 
   function leaveCall(returnToLobby = true) {
+    state.handRaised = false;
     stopRecording();
     stopTimer();
     const lkRoom = state.lkRoom;
@@ -1928,6 +1980,7 @@
   $('btn-screen-bar-stop')?.addEventListener('click', () => {
     if (state.screenSharing) toggleScreenShare();
   });
+  $('btn-call-hand')?.addEventListener('click', toggleHand);
   $('btn-call-rec').addEventListener('click', toggleRecording);
   $('btn-rec-bar-stop')?.addEventListener('click', () => {
     if (state.isRecording) stopRecording();
@@ -1983,8 +2036,155 @@
     stopLocalMedia();
   });
 
+  // Personal permanent room link (stored in localStorage, zero registration)
+  const PERSONAL_KEY = 'sozvon_personal_room';
+  $('btn-personal-link')?.addEventListener('click', async () => {
+    let id = localStorage.getItem(PERSONAL_KEY);
+    if (!id || !ROOM_ID_RE.test(id)) {
+      try {
+        const res = await fetch('/api/rooms', { method: 'POST' });
+        if (!res.ok) throw new Error('server');
+        const data = await res.json();
+        id = data.id;
+        localStorage.setItem(PERSONAL_KEY, id);
+      } catch {
+        showToast('Не удалось создать постоянную ссылку. Попробуйте ещё раз.');
+        return;
+      }
+    }
+    const label = $('personal-link-label');
+    if (label) label.textContent = `Моя ссылка: ${id}`;
+    await copyRoomLink(id);
+  });
+
+  // Schedule meeting modal (.ics calendar invite generator)
+  let scheduledRoom = null;
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function toIcsUtc(date) {
+    return (
+      date.getUTCFullYear() +
+      pad2(date.getUTCMonth() + 1) +
+      pad2(date.getUTCDate()) +
+      'T' +
+      pad2(date.getUTCHours()) +
+      pad2(date.getUTCMinutes()) +
+      pad2(date.getUTCSeconds()) +
+      'Z'
+    );
+  }
+
+  function escapeIcs(text) {
+    return String(text || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,');
+  }
+
+  function openScheduleModal() {
+    const backdrop = $('schedule-backdrop');
+    if (!backdrop) return;
+    const now = new Date();
+    now.setMinutes(0, 0, 0);
+    now.setHours(now.getHours() + 1);
+    const dateInput = $('sched-date');
+    const timeInput = $('sched-time');
+    if (dateInput && !dateInput.value) {
+      dateInput.value = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    }
+    if (timeInput && !timeInput.value) {
+      timeInput.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    }
+    backdrop.hidden = false;
+  }
+
+  function closeScheduleModal() {
+    const backdrop = $('schedule-backdrop');
+    if (backdrop) backdrop.hidden = true;
+  }
+
+  $('btn-open-schedule')?.addEventListener('click', openScheduleModal);
+  $('btn-schedule-close')?.addEventListener('click', closeScheduleModal);
+  $('schedule-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === $('schedule-backdrop')) closeScheduleModal();
+  });
+
+  $('form-schedule')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('btn-sched-create');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/rooms', { method: 'POST' });
+      if (!res.ok) throw new Error('server');
+      const data = await res.json();
+      const title = $('sched-title').value.trim() || 'Созвон';
+      const dateStr = $('sched-date').value;
+      const timeStr = $('sched-time').value || '10:00';
+      const durationMin = Number($('sched-duration').value || 60);
+      const url = getRoomUrl(data.id);
+      scheduledRoom = { id: data.id, url, title, dateStr, timeStr, durationMin };
+      $('sched-link-text').textContent = url;
+      $('schedule-result').hidden = false;
+      btn.textContent = 'Создать другую ссылку';
+      showToast('Ссылка создана');
+    } catch {
+      showToast('Не удалось создать встречу. Попробуйте снова.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-sched-copy')?.addEventListener('click', () => {
+    if (scheduledRoom) copyRoomLink(scheduledRoom.id);
+  });
+
+  $('btn-sched-ics')?.addEventListener('click', () => {
+    if (!scheduledRoom) return;
+    const { id, url, title, dateStr, timeStr, durationMin } = scheduledRoom;
+    const start = dateStr ? new Date(`${dateStr}T${timeStr}:00`) : new Date(Date.now() + 3600000);
+    const end = new Date(start.getTime() + durationMin * 60000);
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//sozvon.malinkin.pro//RU',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${id}@sozvon.malinkin.pro`,
+      `DTSTAMP:${toIcsUtc(new Date())}`,
+      `DTSTART:${toIcsUtc(start)}`,
+      `DTEND:${toIcsUtc(end)}`,
+      `SUMMARY:${escapeIcs(title)}`,
+      `DESCRIPTION:${escapeIcs(`Подключиться к созвону: ${url}`)}`,
+      `LOCATION:${escapeIcs(url)}`,
+      `URL:${url}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const dlUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = `sozvon-${id}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+    showToast('Приглашение (.ics) скачано');
+  });
+
   // Boot
   (async () => {
+    const savedPersonal = localStorage.getItem(PERSONAL_KEY);
+    if (savedPersonal && ROOM_ID_RE.test(savedPersonal)) {
+      const label = $('personal-link-label');
+      if (label) label.textContent = `Моя ссылка: ${savedPersonal}`;
+    }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
