@@ -27,6 +27,7 @@
     screenSharing: false,
     hasAudioTrack: false,
     hasVideoTrack: false,
+    focusedTileId: null,
     ws: null,
     /** @type {Map<string, { pc: RTCPeerConnection, name: string, state: { mic: boolean, cam: boolean, screen: boolean }, stream: MediaStream, pendingIce: RTCIceCandidateInit[], makingOffer: boolean, ignoreOffer: boolean, isPolite: boolean }>} */
     peers: new Map(),
@@ -1121,17 +1122,54 @@
     sendMediaState();
   }
 
+  function setFocusedTile(tileId) {
+    const stage = $('video-stage');
+    if (!stage) return;
+    if (tileId && !document.getElementById(`tile-${tileId}`)) {
+      tileId = null;
+    }
+    state.focusedTileId = state.focusedTileId === tileId ? null : tileId;
+    const allTiles = stage.querySelectorAll('.video-tile');
+    allTiles.forEach((tile) => {
+      const isFocused = state.focusedTileId && tile.id === `tile-${state.focusedTileId}`;
+      tile.classList.toggle('is-focused', Boolean(isFocused));
+      const hint = tile.querySelector('.tile-expand-hint');
+      if (hint) {
+        hint.textContent = isFocused ? 'Свернуть' : 'На весь экран';
+      }
+    });
+    const hasFocus = Boolean(state.focusedTileId);
+    stage.classList.toggle('has-focus', hasFocus);
+    stage.classList.toggle('has-strip', hasFocus && allTiles.length > 1);
+  }
+
   function updateStageLayout() {
     const stage = $('video-stage');
     const count = 1 + state.peers.size;
     stage.dataset.count = count <= 4 ? String(count) : 'many';
     $('call-peer-count').textContent = String(count);
+    if (state.focusedTileId && !document.getElementById(`tile-${state.focusedTileId}`)) {
+      state.focusedTileId = null;
+    }
+    const hasFocus = Boolean(state.focusedTileId);
+    stage.classList.toggle('has-focus', hasFocus);
+    stage.classList.toggle('has-strip', hasFocus && count > 1);
   }
 
   function createTileElement(id, label, isLocal) {
     const tile = document.createElement('div');
     tile.className = `video-tile${isLocal ? ' is-local' : ''}`;
     tile.id = `tile-${id}`;
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('tabindex', '0');
+    tile.setAttribute('aria-label', `Развернуть окно: ${label}`);
+    tile.addEventListener('click', () => setFocusedTile(id));
+    tile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setFocusedTile(id);
+      }
+    });
 
     const video = document.createElement('video');
     video.autoplay = true;
@@ -1164,8 +1202,13 @@
     meta.appendChild(nameSpan);
     meta.appendChild(mutedIcon);
 
+    const hintSpan = document.createElement('span');
+    hintSpan.className = 'tile-expand-hint';
+    hintSpan.textContent = 'На весь экран';
+
     tile.appendChild(video);
     tile.appendChild(placeholder);
+    tile.appendChild(hintSpan);
     tile.appendChild(meta);
 
     return tile;
@@ -1863,6 +1906,12 @@
       openLobby(roomId);
     } else {
       goHome();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.focusedTileId) {
+      setFocusedTile(null);
     }
   });
 

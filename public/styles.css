@@ -904,6 +904,84 @@ input[type="text"]:focus {
   background: var(--preview-dark);
   border: 1px solid var(--line);
   box-shadow: 0 12px 30px rgba(30, 33, 30, 0.12);
+  cursor: pointer;
+}
+
+.video-tile:hover .tile-expand-hint {
+  opacity: 1;
+}
+
+.tile-expand-hint {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(24, 26, 31, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f7f6f2;
+  font-size: 0.76rem;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease);
+}
+
+/* Expanded / focused single-tile stage */
+.video-stage.has-focus {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 100%;
+  width: 100%;
+}
+
+.video-stage.has-focus .video-tile.is-focused {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+}
+
+.video-stage.has-focus .video-tile.is-focused video {
+  object-fit: contain;
+  background: #0e1013;
+}
+
+.video-stage.has-focus .video-tile.is-focused .tile-expand-hint {
+  opacity: 1;
+  background: var(--olive);
+  border-color: var(--olive);
+}
+
+.video-stage.has-focus .video-tile:not(.is-focused) {
+  display: none;
+}
+
+.video-stage.has-focus.has-strip {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 92px;
+  grid-auto-flow: column;
+  gap: 10px;
+}
+
+.video-stage.has-focus.has-strip .video-tile.is-focused {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.video-stage.has-focus.has-strip .video-tile:not(.is-focused) {
+  display: block;
+  grid-row: 2;
+  height: 92px;
+  max-height: 92px;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
 }
 
 .video-tile video {
