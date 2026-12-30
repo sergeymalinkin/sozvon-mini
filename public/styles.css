@@ -729,6 +729,60 @@ input[type="text"]:focus {
   white-space: nowrap;
 }
 
+.call-screen-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: var(--olive);
+  color: #fdfdf9;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.call-screen-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.screen-bar-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #fdfdf9;
+  flex-shrink: 0;
+}
+
+.screen-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: #fdfdf9;
+  color: var(--olive-deep);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.screen-stop-btn:hover {
+  background: var(--olive-soft);
+}
+
+.screen-stop-btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .call-rec-bar {
   flex-shrink: 0;
   display: flex;

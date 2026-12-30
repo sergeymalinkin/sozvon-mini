@@ -51,6 +51,49 @@
   let toastTimer = null;
   let lastRecording = null;
   let lastSavedUri = '';
+  let uiAudioCtx = null;
+
+  function playUiSound(kind) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!uiAudioCtx) uiAudioCtx = new AudioCtx();
+      if (uiAudioCtx.state === 'suspended') {
+        uiAudioCtx.resume().catch(() => {});
+      }
+      const ctx = uiAudioCtx;
+      const now = ctx.currentTime;
+
+      const beep = (freq, start, dur, peak = 0.08, type = 'sine') => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+
+      if (kind === 'rec-start') {
+        // Warm ascending double chime
+        beep(523.25, 0, 0.14, 0.09, 'sine');
+        beep(659.25, 0.11, 0.22, 0.1, 'sine');
+      } else if (kind === 'msg-sent') {
+        // Subtle tactile send tick
+        beep(680, 0, 0.075, 0.06, 'triangle');
+      } else if (kind === 'msg-received') {
+        // Soft incoming notification chime
+        beep(587.33, 0, 0.11, 0.075, 'sine');
+        beep(880, 0.09, 0.18, 0.07, 'sine');
+      }
+    } catch {
+      // Non-fatal if browser blocks audio
+    }
+  }
 
   function formatBytes(bytes) {
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
@@ -418,6 +461,9 @@
     callScreen.classList.toggle('is-active', state.screenSharing);
     callScreen.setAttribute('aria-pressed', String(state.screenSharing));
     setIcon(callScreen, state.screenSharing ? 'i-monitor-off' : 'i-monitor-up');
+
+    const screenBar = $('call-screen-bar');
+    if (screenBar) screenBar.hidden = !state.screenSharing;
 
     const lobbyVideo = $('lobby-video');
     const lobbyPlaceholder = $('lobby-placeholder');
@@ -910,6 +956,7 @@
     state.recTimerHandle = setInterval(updateRecordingIndicator, 1000);
     updateRecordingIndicator();
     sendMediaState();
+    playUiSound('rec-start');
     showToast('Запись началась');
   }
 
@@ -999,15 +1046,32 @@
     }
   }
 
+  function syncLkLocalScreenPreview() {
+    if (!state.lkRoom || !state.lkRoom.localParticipant || !window.LivekitClient) return;
+    const pub = state.lkRoom.localParticipant.getTrackPublication(window.LivekitClient.Track.Source.ScreenShare);
+    const mediaTrack = pub && pub.track ? pub.track.mediaStreamTrack : null;
+    if (mediaTrack) {
+      state.screenStream = new MediaStream([mediaTrack]);
+      state.screenSharing = true;
+    } else {
+      state.screenStream = null;
+      state.screenSharing = false;
+    }
+    updateMediaButtons();
+    refreshTile('local');
+    sendMediaState();
+  }
+
   async function toggleScreenShare() {
     if (state.mode === 'livekit' && state.lkRoom && state.lkRoom.localParticipant) {
       const next = !state.screenSharing;
       try {
         await state.lkRoom.localParticipant.setScreenShareEnabled(next);
-        state.screenSharing = next;
-        updateMediaButtons();
-        refreshTile('local');
-        sendMediaState();
+        syncLkLocalScreenPreview();
+        if (next && !state.screenSharing) {
+          // Wait briefly if track publication event lags a tick
+          setTimeout(syncLkLocalScreenPreview, 250);
+        }
       } catch {
         showToast(next ? 'Показ экрана отменён' : 'Не удалось остановить показ экрана');
       }
@@ -1336,6 +1400,10 @@
       state.unreadChat = true;
       $('chat-unread-dot').hidden = false;
     }
+
+    if (msg.peerId && msg.peerId !== state.selfPeerId) {
+      playUiSound('msg-received');
+    }
   }
 
   function setChatOpen(open) {
@@ -1471,8 +1539,15 @@
       if (p.identity !== state.selfPeerId) syncLkPeerState(p);
     });
 
+    room.on(LK.RoomEvent.LocalTrackPublished, (pub) => {
+      if (pub.source === LK.Track.Source.ScreenShare) {
+        syncLkLocalScreenPreview();
+      }
+    });
+
     room.on(LK.RoomEvent.LocalTrackUnpublished, (pub) => {
       if (pub.source === LK.Track.Source.ScreenShare) {
+        state.screenStream = null;
         state.screenSharing = false;
         updateMediaButtons();
         refreshTile('local');
@@ -1744,6 +1819,9 @@
   $('btn-call-mic').addEventListener('click', toggleMic);
   $('btn-call-cam').addEventListener('click', toggleCam);
   $('btn-call-screen').addEventListener('click', toggleScreenShare);
+  $('btn-screen-bar-stop')?.addEventListener('click', () => {
+    if (state.screenSharing) toggleScreenShare();
+  });
   $('btn-call-rec').addEventListener('click', toggleRecording);
   $('btn-rec-bar-stop')?.addEventListener('click', () => {
     if (state.isRecording) stopRecording();
@@ -1775,6 +1853,7 @@
     } else {
       sendWs({ type: 'chat', text });
     }
+    playUiSound('msg-sent');
     input.value = '';
   });
 
