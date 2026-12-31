@@ -10,7 +10,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=32" />
+  <link rel="stylesheet" href="/styles.css?v=33" />
 </head>
 <body>
   <!-- Icon sprite (Lucide via Iconify) -->
@@ -112,6 +112,24 @@
         <path d="M12 18h.01"/>
       </g>
     </symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
+        <path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/>
+      </g>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <path d="m7 10l5 5l5-5"/>
+      </g>
+    </symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4"/>
+        <circle cx="4" cy="20" r="2"/>
+      </g>
+    </symbol>
   </svg>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -134,6 +152,9 @@
       <button id="btn-rec-download" class="btn btn-secondary btn-sm" type="button">Сохранить файл</button>
       <button id="btn-rec-share" class="btn btn-secondary btn-sm" type="button" hidden>Поделиться</button>
     </div>
+    <p class="rec-desktop-note">
+      Нужна расшифровка по спикерам и протокол? Откройте запись в бесплатной программе <a href="https://malinkin.pro/projects/#sozvon" target="_blank" rel="noopener">«Созвон» для Windows <span aria-hidden="true">↗</span></a>
+    </p>
   </div>
 
   <div id="schedule-backdrop" class="modal-backdrop" hidden>
@@ -382,28 +403,58 @@
         <!-- Video tiles injected by app.js -->
       </section>
 
-      <aside id="chat-drawer" class="chat-drawer" aria-label="Чат комнаты" hidden>
+      <aside id="chat-drawer" class="chat-drawer" aria-label="Чат и конспект комнаты" hidden>
         <div class="chat-header">
-          <span>Чат</span>
-          <button id="btn-chat-close" class="icon-btn" type="button" aria-label="Закрыть чат">
+          <div class="drawer-tabs" role="tablist" aria-label="Разделы панели">
+            <button id="tab-chat" class="drawer-tab is-active" type="button" role="tab" aria-selected="true">Чат</button>
+            <button id="tab-notes" class="drawer-tab" type="button" role="tab" aria-selected="false">Конспект</button>
+          </div>
+          <button id="btn-chat-close" class="icon-btn" type="button" aria-label="Закрыть панель">
             <svg class="icon"><use href="#i-x"/></svg>
           </button>
         </div>
-        <div id="chat-messages" class="chat-messages">
-          <p class="chat-empty" id="chat-empty">Сообщений пока нет. Напишите что-нибудь, если нужно скинуть ссылку или текст.</p>
+
+        <div id="panel-chat" class="drawer-panel">
+          <div id="chat-messages" class="chat-messages">
+            <p class="chat-empty" id="chat-empty">Сообщений пока нет. Напишите что-нибудь, если нужно скинуть ссылку или текст.</p>
+          </div>
+          <form id="form-chat" class="chat-form" novalidate>
+            <input
+              id="input-chat"
+              type="text"
+              maxlength="500"
+              placeholder="Написать сообщение..."
+              autocomplete="off"
+            />
+            <button class="icon-btn send-btn" type="submit" aria-label="Отправить">
+              <svg class="icon"><use href="#i-send"/></svg>
+            </button>
+          </form>
         </div>
-        <form id="form-chat" class="chat-form" novalidate>
-          <input
-            id="input-chat"
-            type="text"
-            maxlength="500"
-            placeholder="Написать сообщение..."
-            autocomplete="off"
-          />
-          <button class="icon-btn send-btn" type="submit" aria-label="Отправить">
-            <svg class="icon"><use href="#i-send"/></svg>
-          </button>
-        </form>
+
+        <div id="panel-notes" class="drawer-panel" hidden>
+          <div class="notes-toolbar">
+            <button id="btn-notes-toggle" class="btn btn-primary btn-sm" type="button">
+              <svg class="icon"><use href="#i-file-text"/></svg>
+              <span id="notes-toggle-label">Включить субтитры</span>
+            </button>
+            <span id="notes-status" class="notes-status">Локально в браузере</span>
+          </div>
+          <div id="notes-list" class="chat-messages">
+            <p class="chat-empty" id="notes-empty">Включите субтитры — ваша речь будет превращаться в текст прямо в браузере без нагрузки на сервер.</p>
+          </div>
+          <p id="notes-interim" class="notes-interim" hidden></p>
+          <div class="notes-actions">
+            <button id="btn-notes-ai-copy" class="btn btn-secondary btn-sm" type="button">
+              <svg class="icon"><use href="#i-sparkles"/></svg>
+              С промптом для ИИ
+            </button>
+            <button id="btn-notes-download" class="btn btn-secondary btn-sm" type="button">
+              <svg class="icon"><use href="#i-download"/></svg>
+              Скачать .md
+            </button>
+          </div>
+        </div>
       </aside>
     </div>
 
@@ -443,6 +494,6 @@
   </div>
 
   <script src="/vendor/livekit-client.umd.min.js"></script>
-  <script src="/app.js?v=32"></script>
+  <script src="/app.js?v=33"></script>
 </body>
 </html>

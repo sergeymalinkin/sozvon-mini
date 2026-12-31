@@ -34,6 +34,9 @@
     peers: new Map(),
     chatOpen: false,
     unreadChat: false,
+    notesActive: false,
+    recognition: null,
+    transcriptEntries: [],
     callStartedAt: null,
     timerHandle: null,
     // Recording state
@@ -1699,6 +1702,13 @@
           text: String(msg.text).slice(0, 500),
           ts: msg.ts || Date.now(),
         });
+      } else if (msg.type === 'transcript' && msg.text) {
+        appendTranscriptEntry({
+          peerId: participant.identity,
+          name: participant.name || msg.name || 'Гость',
+          text: String(msg.text).slice(0, 500),
+          ts: msg.ts || Date.now(),
+        });
       } else if (msg.type === 'state' && msg.state) {
         const peer = syncLkPeerState(participant);
         const wasHand = Boolean(peer.state.hand);
@@ -1780,10 +1790,21 @@
     refreshTile('local');
     updateStageLayout();
 
-    // Reset chat
+    // Reset chat & notes
     const chatMessages = $('chat-messages');
     chatMessages.querySelectorAll('.chat-msg').forEach((n) => n.remove());
     $('chat-empty').hidden = false;
+    state.transcriptEntries = [];
+    const notesList = $('notes-list');
+    if (notesList) notesList.querySelectorAll('.chat-msg').forEach((n) => n.remove());
+    const notesEmpty = $('notes-empty');
+    if (notesEmpty) notesEmpty.hidden = false;
+    const notesInterim = $('notes-interim');
+    if (notesInterim) {
+      notesInterim.hidden = true;
+      notesInterim.textContent = '';
+    }
+    setDrawerTab('chat');
     setChatOpen(false);
 
     showView('call');
@@ -1860,6 +1881,11 @@
         return;
       }
 
+      if (msg.type === 'transcript' && msg.text) {
+        appendTranscriptEntry(msg);
+        return;
+      }
+
       if (msg.type === 'error') {
         setBanner(msg.message || 'Ошибка подключения');
       }
@@ -1873,6 +1899,7 @@
   }
 
   function leaveCall(returnToLobby = true) {
+    stopSpeechNotes();
     state.handRaised = false;
     stopRecording();
     stopTimer();
@@ -2176,6 +2203,201 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
     showToast('Приглашение (.ics) скачано');
+  });
+
+  // Drawer tabs (Чат | Конспект) & local browser SpeechRecognition notes
+  function setDrawerTab(tab) {
+    const isNotes = tab === 'notes';
+    $('tab-chat')?.classList.toggle('is-active', !isNotes);
+    $('tab-chat')?.setAttribute('aria-selected', String(!isNotes));
+    $('tab-notes')?.classList.toggle('is-active', isNotes);
+    $('tab-notes')?.setAttribute('aria-selected', String(isNotes));
+    const pChat = $('panel-chat');
+    const pNotes = $('panel-notes');
+    if (pChat) pChat.hidden = isNotes;
+    if (pNotes) pNotes.hidden = !isNotes;
+  }
+
+  function appendTranscriptEntry(entry) {
+    if (!entry || !entry.text) return;
+    state.transcriptEntries.push(entry);
+    const empty = $('notes-empty');
+    if (empty) empty.hidden = true;
+    const list = $('notes-list');
+    if (!list) return;
+
+    const item = document.createElement('div');
+    item.className = 'chat-msg';
+    const head = document.createElement('div');
+    head.className = 'chat-msg-head';
+    const author = document.createElement('span');
+    author.className = 'chat-msg-author';
+    author.textContent = entry.peerId === state.selfPeerId ? `${entry.name} (вы)` : entry.name;
+    const time = document.createElement('span');
+    time.className = 'tabular';
+    time.textContent = new Date(entry.ts || Date.now()).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.textContent = entry.text;
+
+    head.appendChild(author);
+    head.appendChild(time);
+    item.appendChild(head);
+    item.appendChild(body);
+    list.appendChild(item);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function updateNotesUi() {
+    const btn = $('btn-notes-toggle');
+    const lbl = $('notes-toggle-label');
+    const status = $('notes-status');
+    if (btn) btn.classList.toggle('is-recording', state.notesActive);
+    if (lbl) lbl.textContent = state.notesActive ? 'Остановить' : 'Включить субтитры';
+    if (status) status.textContent = state.notesActive ? 'Слушаю речь…' : 'Локально в браузере';
+  }
+
+  function stopSpeechNotes() {
+    state.notesActive = false;
+    if (state.recognition) {
+      const rec = state.recognition;
+      state.recognition = null;
+      try { rec.onend = null; rec.stop(); } catch { /* ignore */ }
+    }
+    const interimEl = $('notes-interim');
+    if (interimEl) {
+      interimEl.hidden = true;
+      interimEl.textContent = '';
+    }
+    updateNotesUi();
+  }
+
+  function startSpeechNotes() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast('Этот браузер не поддерживает субтитры — используйте Chrome или Яндекс Браузер.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'ru-RU';
+    rec.continuous = true;
+    rec.interimResults = true;
+    state.recognition = rec;
+    state.notesActive = true;
+    updateNotesUi();
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const res = event.results[i];
+        const txt = res[0]?.transcript?.trim() || '';
+        if (!txt) continue;
+        if (res.isFinal) {
+          const entry = {
+            type: 'transcript',
+            peerId: state.selfPeerId,
+            name: state.displayName || 'Гость',
+            text: txt,
+            ts: Date.now(),
+          };
+          appendTranscriptEntry(entry);
+          sendWs(entry);
+        } else {
+          interim += `${txt} `;
+        }
+      }
+      const interimEl = $('notes-interim');
+      if (interimEl) {
+        if (interim.trim()) {
+          interimEl.textContent = interim.trim();
+          interimEl.hidden = false;
+        } else {
+          interimEl.hidden = true;
+          interimEl.textContent = '';
+        }
+      }
+    };
+
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        showToast('Нет доступа к распознаванию речи в браузере.');
+        stopSpeechNotes();
+      }
+    };
+
+    rec.onend = () => {
+      if (state.notesActive && state.recognition === rec) {
+        try { rec.start(); } catch { stopSpeechNotes(); }
+      }
+    };
+
+    try {
+      rec.start();
+      showToast('Субтитры включены (локально)');
+    } catch {
+      stopSpeechNotes();
+    }
+  }
+
+  function buildTranscriptMarkdown() {
+    const lines = [
+      `# Конспект созвона (${state.roomId || 'комната'})`,
+      `Дата: ${new Date().toLocaleString('ru-RU')}`,
+      '',
+    ];
+    for (const e of state.transcriptEntries) {
+      const t = new Date(e.ts || Date.now()).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      lines.push(`**[${t}] ${e.name}:** ${e.text}`);
+    }
+    return lines.join('\n');
+  }
+
+  $('tab-chat')?.addEventListener('click', () => setDrawerTab('chat'));
+  $('tab-notes')?.addEventListener('click', () => setDrawerTab('notes'));
+  $('btn-notes-toggle')?.addEventListener('click', () => {
+    if (state.notesActive) stopSpeechNotes();
+    else startSpeechNotes();
+  });
+
+  $('btn-notes-ai-copy')?.addEventListener('click', async () => {
+    if (state.transcriptEntries.length === 0) {
+      showToast('Сначала включите субтитры, чтобы появился текст.');
+      return;
+    }
+    const prompt = [
+      'Сделай структурированный протокол встречи по расшифровке ниже:',
+      '1. Краткое резюме (3–5 пунктов).',
+      '2. Принятые решения.',
+      '3. Список задач (кто / что / срок, если назван).',
+      '4. Открытые вопросы.',
+      '',
+      '---',
+      buildTranscriptMarkdown(),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(prompt);
+      showToast('Скопировано с промптом для ИИ');
+    } catch {
+      window.prompt('Скопируйте текст с промптом:', prompt);
+    }
+  });
+
+  $('btn-notes-download')?.addEventListener('click', () => {
+    if (state.transcriptEntries.length === 0) {
+      showToast('Сначала включите субтитры, чтобы появился текст.');
+      return;
+    }
+    const md = buildTranscriptMarkdown();
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sozvon-konspekt-${state.roomId || 'call'}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('Конспект сохранён (.md)');
   });
 
   // Boot

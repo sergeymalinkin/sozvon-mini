@@ -387,6 +387,23 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'transcript') {
+      const text = sanitizeText(msg.text, MAX_CHAT_LEN);
+      if (!text) return;
+      broadcast(
+        room,
+        {
+          type: 'transcript',
+          peerId: wsState.peerId,
+          name: self.name,
+          text,
+          ts: Date.now(),
+        },
+        wsState.peerId
+      );
+      return;
+    }
+
     if (msg.type === 'leave') {
       leaveCurrentRoom(wsState);
     }

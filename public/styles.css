@@ -1251,11 +1251,110 @@ input[type="text"]:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 8px 10px 8px 12px;
   border-bottom: 1px solid var(--line);
   font-weight: 600;
   font-size: 0.92rem;
   color: var(--ink);
+}
+
+.drawer-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.drawer-tab {
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.drawer-tab.is-active {
+  background: var(--card-bg);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(30, 33, 30, 0.08);
+}
+
+.drawer-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.notes-status {
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.notes-interim {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-style: italic;
+  color: var(--olive-deep);
+  background: var(--olive-soft);
+  border-top: 1px solid #c5cfaf;
+  overflow-wrap: anywhere;
+}
+
+.notes-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.notes-actions .btn {
+  padding: 0 8px;
+  font-size: 0.78rem;
+  min-height: 36px;
+}
+
+.notes-actions .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.rec-desktop-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.rec-desktop-note a {
+  color: var(--olive-deep);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .chat-messages {
