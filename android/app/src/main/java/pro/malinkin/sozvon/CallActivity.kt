@@ -573,7 +573,6 @@ class CallActivity : AppCompatActivity() {
         if (showVideo) {
             val renderer = TextureViewRenderer(this)
             room.initVideoRenderer(renderer)
-            renderer.setEnableHardwareScaler(true)
             if (isLocal && screenPub == null && cameraPosition == CameraPosition.FRONT) {
                 renderer.setMirror(true)
             }
