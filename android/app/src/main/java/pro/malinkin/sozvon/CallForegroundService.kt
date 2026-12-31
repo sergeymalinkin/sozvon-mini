@@ -96,7 +96,7 @@ class CallForegroundService : Service() {
                 startCompat(notification, includeProjection = false)
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -148,31 +148,42 @@ class CallForegroundService : Service() {
 
     private fun startCompat(notification: Notification, includeProjection: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val hasMic = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val hasCam = ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            var type = 0
+            if (hasMic) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (hasCam && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             }
             if (includeProjection) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             }
-            runCatching {
+            if (type == 0) {
+                stopSelf()
+                return
+            }
+            val started = runCatching {
                 ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
-            }.onFailure {
-                // Fallback without camera/projection if a permission was denied at runtime.
-                runCatching {
-                    ServiceCompat.startForeground(
-                        this,
-                        NOTIFICATION_ID,
-                        notification,
-                        if (includeProjection) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                        else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                    )
-                }.onFailure {
-                    startForeground(NOTIFICATION_ID, notification)
+            }.isSuccess
+            if (!started) {
+                // Retry with the single most critical permitted type (never untyped on API 34+).
+                val fallbackType = when {
+                    includeProjection -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    hasMic -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    hasCam && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                    else -> 0
+                }
+                if (fallbackType != 0) {
+                    val ok = runCatching {
+                        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fallbackType)
+                    }.isSuccess
+                    if (!ok) stopSelf()
+                } else {
+                    stopSelf()
                 }
             }
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            runCatching { startForeground(NOTIFICATION_ID, notification) }.onFailure { stopSelf() }
         }
     }
 

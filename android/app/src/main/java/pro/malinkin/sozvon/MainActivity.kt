@@ -41,15 +41,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         // If a call is already active and user tapped the launcher icon, jump straight back to it.
-        if (CallActivity.activeRoomId != null && intent?.data == null) {
-            val back = Intent(this, CallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(CallActivity.EXTRA_ROOM_ID, CallActivity.activeRoomId)
-            }
-            startActivity(back)
-            finish()
-            return
-        }
+        if (redirectToActiveCallIfNeeded()) return
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -256,6 +248,22 @@ class MainActivity : AppCompatActivity() {
                 createBtn.text = "+  Создать комнату"
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        redirectToActiveCallIfNeeded()
+    }
+
+    private fun redirectToActiveCallIfNeeded(): Boolean {
+        val active = CallActivity.activeRoomId ?: return false
+        if (intent?.data != null) return false
+        val back = Intent(this, CallActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(CallActivity.EXTRA_ROOM_ID, active)
+        }
+        startActivity(back)
+        return true
     }
 
     private fun onJoinByCode() {
