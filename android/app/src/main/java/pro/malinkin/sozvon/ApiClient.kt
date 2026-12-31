@@ -11,6 +11,12 @@ import java.net.URL
 
 object ApiClient {
     const val BASE_URL = "https://sozvon.malinkin.pro"
+    private val BASE_URLS = listOf(
+        "https://sozvon.malinkin.pro",
+        "https://sozvon-eu.malinkin.pro",
+    )
+    @Volatile
+    private var activeBaseUrl: String = BASE_URL
     val ROOM_ID_REGEX = Regex("^[a-z0-9]{4}-[a-z0-9]{4}$")
 
     data class TokenResponse(
@@ -32,58 +38,74 @@ object ApiClient {
     fun roomUrl(roomId: String): String = "$BASE_URL/r/$roomId"
 
     suspend fun createRoom(): String = withContext(Dispatchers.IO) {
-        val conn = (URL("$BASE_URL/api/rooms").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10000
-            readTimeout = 10000
-            setRequestProperty("Accept", "application/json")
-        }
-        try {
-            val code = conn.responseCode
-            val body = readBody(conn)
-            if (code !in 200..299) {
-                throw IllegalStateException("Ошибка сервера ($code)")
-            }
-            JSONObject(body).getString("id")
-        } finally {
-            conn.disconnect()
-        }
+        val json = requestJsonWithFallback("POST", "/api/rooms", null)
+        json.getString("id")
     }
 
     suspend fun fetchLivekitToken(roomId: String, name: String): TokenResponse = withContext(Dispatchers.IO) {
-        val conn = (URL("$BASE_URL/api/livekit/token").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10000
-            readTimeout = 10000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("Accept", "application/json")
+        val payload = JSONObject()
+            .put("roomId", roomId)
+            .put("name", name.ifBlank { "Гость" })
+        val (baseUsed, json) = requestJsonWithFallbackPair("POST", "/api/livekit/token", payload)
+        val rawUrl = json.getString("url")
+        val resolvedUrl = if (baseUsed != BASE_URL && rawUrl.startsWith("wss://sozvon.malinkin.pro")) {
+            rawUrl.replaceFirst("wss://sozvon.malinkin.pro", "wss://sozvon-eu.malinkin.pro")
+        } else {
+            rawUrl
         }
-        try {
-            val payload = JSONObject()
-                .put("roomId", roomId)
-                .put("name", name.ifBlank { "Гость" })
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-            }
-            val code = conn.responseCode
-            val body = readBody(conn)
-            if (code !in 200..299) {
-                val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                throw IllegalStateException(err.takeUnless { it.isNullOrBlank() } ?: "Ошибка доступа ($code)")
-            }
-            val json = JSONObject(body)
-            TokenResponse(
-                url = json.getString("url"),
-                token = json.getString("token"),
-                identity = json.optString("identity", ""),
-                name = json.optString("name", name),
-                roomId = json.optString("roomId", roomId),
-                maxPeers = json.optInt("maxPeers", 20),
-            )
-        } finally {
-            conn.disconnect()
+        TokenResponse(
+            url = resolvedUrl,
+            token = json.getString("token"),
+            identity = json.optString("identity", ""),
+            name = json.optString("name", name),
+            roomId = json.optString("roomId", roomId),
+            maxPeers = json.optInt("maxPeers", 20),
+        )
+    }
+
+    private fun requestJsonWithFallback(method: String, path: String, payload: JSONObject?): JSONObject =
+        requestJsonWithFallbackPair(method, path, payload).second
+
+    private fun requestJsonWithFallbackPair(method: String, path: String, payload: JSONObject?): Pair<String, JSONObject> {
+        val ordered = buildList {
+            add(activeBaseUrl)
+            BASE_URLS.forEach { if (it != activeBaseUrl) add(it) }
         }
+        var lastError: Exception? = null
+        for (base in ordered) {
+            val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 6000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
+                if (payload != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                }
+            }
+            try {
+                if (payload != null) {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(payload.toString())
+                    }
+                }
+                val code = conn.responseCode
+                val body = readBody(conn)
+                if (code !in 200..299) {
+                    val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
+                    throw IllegalStateException(err.takeUnless { it.isNullOrBlank() } ?: "Ошибка сервера ($code)")
+                }
+                activeBaseUrl = base
+                return base to JSONObject(body)
+            } catch (e: IllegalStateException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw lastError ?: IllegalStateException("Нет соединения с сервером")
     }
 
     private fun readBody(conn: HttpURLConnection): String {
