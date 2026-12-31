@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
@@ -14,9 +15,10 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -61,11 +63,12 @@ class CallActivity : AppCompatActivity() {
     private lateinit var timerView: TextView
     private lateinit var statusView: TextView
 
-    private lateinit var micBtn: Button
-    private lateinit var camBtn: Button
-    private lateinit var flipBtn: Button
-    private lateinit var handBtn: Button
-    private lateinit var chatBtn: Button
+    private lateinit var micBtn: ImageButton
+    private lateinit var camBtn: ImageButton
+    private lateinit var flipBtn: ImageButton
+    private lateinit var handBtn: ImageButton
+    private lateinit var chatBtn: ImageButton
+    private lateinit var chatBadge: TextView
 
     private var micEnabled = true
     private var camEnabled = true
@@ -182,29 +185,45 @@ class CallActivity : AppCompatActivity() {
         val dockWrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(12))
+            setPadding(dp(12), dp(8), dp(12), dp(14))
         }
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = Brand.roundedBg(Brand.CARD, 14, Brand.LINE, 1, this@CallActivity)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = Brand.roundedBg(Brand.CARD, 16, Brand.LINE, 1, this@CallActivity)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
 
-        micBtn = makeDockBtn("Микр.") { toggleMic() }
-        camBtn = makeDockBtn("Кам.") { toggleCam() }
-        flipBtn = makeDockBtn("Разв.") { switchCamera() }
-        handBtn = makeDockBtn("Рука") { toggleHand() }
-        chatBtn = makeDockBtn("Чат") { openChatDialog() }
-        val leaveBtn = makeDockBtn("Выйти") { finish() }.apply {
+        micBtn = makeDockIconBtn(R.drawable.ic_mic_on, "Микрофон") { toggleMic() }
+        camBtn = makeDockIconBtn(R.drawable.ic_cam_on, "Камера") { toggleCam() }
+        flipBtn = makeDockIconBtn(R.drawable.ic_cam_flip, "Переключить камеру") { switchCamera() }
+        handBtn = makeDockIconBtn(R.drawable.ic_hand, "Поднять руку") { toggleHand() }
+
+        chatBtn = makeDockIconBtn(R.drawable.ic_chat, "Чат") { openChatDialog() }
+        chatBadge = TextView(this).apply {
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Brand.WHITE_WARM)
-            background = Brand.roundedBg(Brand.ACCENT, 9, ctx = this@CallActivity)
+            gravity = Gravity.CENTER
+            background = Brand.roundedBg(Brand.OLIVE, 99, ctx = this@CallActivity)
+            setPadding(dp(4), 0, dp(4), 0)
+            visibility = View.GONE
+        }
+        val chatSlot = FrameLayout(this)
+        chatSlot.addView(chatBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        chatSlot.addView(chatBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(4)
+            rightMargin = dp(4)
+        })
+
+        val leaveBtn = makeDockIconBtn(R.drawable.ic_hangup, "Выйти из звонка") { finish() }.apply {
+            background = Brand.roundedBg(Brand.ACCENT, 11, ctx = this@CallActivity)
         }
 
-        listOf(micBtn, camBtn, flipBtn, handBtn, chatBtn, leaveBtn).forEachIndexed { idx, btn ->
-            val lp = LinearLayout.LayoutParams(0, dp(44), 1f)
-            if (idx > 0) lp.leftMargin = dp(5)
-            dock.addView(btn, lp)
+        listOf<View>(micBtn, camBtn, flipBtn, handBtn, chatSlot, leaveBtn).forEachIndexed { idx, v ->
+            val lp = LinearLayout.LayoutParams(0, dp(48), 1f)
+            if (idx > 0) lp.leftMargin = dp(6)
+            dock.addView(v, lp)
         }
         dockWrap.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(dockWrap)
@@ -562,13 +581,23 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun updateDockUi() {
-        micBtn.background = Brand.roundedBg(if (micEnabled) Brand.PAPER else Brand.ACCENT_SOFT, 9, if (micEnabled) Brand.LINE else Brand.ACCENT, 1, this)
-        micBtn.setTextColor(if (micEnabled) Brand.INK else Brand.ACCENT)
-        camBtn.background = Brand.roundedBg(if (camEnabled) Brand.PAPER else Brand.ACCENT_SOFT, 9, if (camEnabled) Brand.LINE else Brand.ACCENT, 1, this)
-        camBtn.setTextColor(if (camEnabled) Brand.INK else Brand.ACCENT)
-        handBtn.background = Brand.roundedBg(if (handRaised) Brand.OLIVE_SOFT else Brand.PAPER, 9, if (handRaised) Brand.OLIVE else Brand.LINE, 1, this)
-        handBtn.setTextColor(if (handRaised) Brand.OLIVE_DEEP else Brand.INK)
-        chatBtn.text = if (unreadCount > 0) "Чат ($unreadCount)" else "Чат"
+        micBtn.setImageResource(if (micEnabled) R.drawable.ic_mic_on else R.drawable.ic_mic_off)
+        micBtn.background = Brand.roundedBg(if (micEnabled) Brand.PAPER else Brand.ACCENT_SOFT, 11, if (micEnabled) Brand.LINE else Brand.ACCENT, 1, this)
+        micBtn.imageTintList = ColorStateList.valueOf(if (micEnabled) Brand.INK else Brand.ACCENT)
+
+        camBtn.setImageResource(if (camEnabled) R.drawable.ic_cam_on else R.drawable.ic_cam_off)
+        camBtn.background = Brand.roundedBg(if (camEnabled) Brand.PAPER else Brand.ACCENT_SOFT, 11, if (camEnabled) Brand.LINE else Brand.ACCENT, 1, this)
+        camBtn.imageTintList = ColorStateList.valueOf(if (camEnabled) Brand.INK else Brand.ACCENT)
+
+        handBtn.background = Brand.roundedBg(if (handRaised) Brand.OLIVE_SOFT else Brand.PAPER, 11, if (handRaised) Brand.OLIVE else Brand.LINE, 1, this)
+        handBtn.imageTintList = ColorStateList.valueOf(if (handRaised) Brand.OLIVE_DEEP else Brand.INK)
+
+        if (unreadCount > 0) {
+            chatBadge.text = if (unreadCount > 9) "9+" else unreadCount.toString()
+            chatBadge.visibility = View.VISIBLE
+        } else {
+            chatBadge.visibility = View.GONE
+        }
     }
 
     private fun shareInvite() {
@@ -587,14 +616,13 @@ class CallActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeDockBtn(label: String, onClick: () -> Unit): Button = Button(this).apply {
-        text = label
-        isAllCaps = false
-        textSize = 11.5f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(Brand.INK)
-        setPadding(0, 0, 0, 0)
-        background = Brand.roundedBg(Brand.PAPER, 9, Brand.LINE, 1, this@CallActivity)
+    private fun makeDockIconBtn(iconRes: Int, label: String, onClick: () -> Unit): ImageButton = ImageButton(this).apply {
+        setImageResource(iconRes)
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        val pad = dp(12)
+        setPadding(pad, pad, pad, pad)
+        contentDescription = label
+        background = Brand.roundedBg(Brand.PAPER, 11, Brand.LINE, 1, this@CallActivity)
         setOnClickListener { onClick() }
     }
 
