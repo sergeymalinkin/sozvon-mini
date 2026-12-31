@@ -270,9 +270,11 @@ class MainActivity : AppCompatActivity() {
     private fun redirectToActiveCallIfNeeded(): Boolean {
         val active = CallActivity.activeRoomId ?: return false
         if (intent?.data != null) return false
+        val savedName = prefs.getString("display_name", "Гость").orEmpty().ifBlank { "Гость" }
         val back = Intent(this, CallActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(CallActivity.EXTRA_ROOM_ID, active)
+            putExtra(CallActivity.EXTRA_NAME, savedName)
         }
         startActivity(back)
         return true

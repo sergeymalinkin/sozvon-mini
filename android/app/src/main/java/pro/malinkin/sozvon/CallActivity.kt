@@ -91,7 +91,7 @@ class CallActivity : AppCompatActivity() {
 
     private val remoteHands = mutableMapOf<String, Boolean>()
     private val chatMessages = mutableListOf<ChatMsg>()
-    private val renderers = mutableListOf<TextureViewRenderer>()
+    private val attachedRenderers = mutableListOf<Pair<VideoTrack, TextureViewRenderer>>()
     private val handler = Handler(Looper.getMainLooper())
     private var startTimeMs = 0L
     private var cameraPosition = CameraPosition.FRONT
@@ -152,7 +152,8 @@ class CallActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         roomId = intent.getStringExtra(EXTRA_ROOM_ID).orEmpty()
-        displayName = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "Гость" }
+        val savedName = getSharedPreferences("sozvon_prefs", MODE_PRIVATE).getString("display_name", null).orEmpty()
+        displayName = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { savedName.ifBlank { "Гость" } }
         if (roomId.isBlank()) {
             finish()
             return
@@ -467,17 +468,28 @@ class CallActivity : AppCompatActivity() {
 
     private fun leaveCall() {
         leaving = true
+        // Clear synchronously BEFORE finish() so MainActivity.onResume() never re-opens this call!
+        if (activeRoomId == roomId) activeRoomId = null
         if (callRecorder.isRecording) {
             callRecorder.stop()
             CallForegroundService.setRecordingState(this, roomId, false)
         }
         CallForegroundService.stop(this)
+        releaseRenderers()
+        runCatching { room.disconnect() }
         finish()
     }
 
+    private fun releaseRenderers() {
+        attachedRenderers.forEach { (track, renderer) ->
+            runCatching { track.removeRenderer(renderer) }
+            runCatching { renderer.release() }
+        }
+        attachedRenderers.clear()
+    }
+
     private fun rebuildStage() {
-        renderers.forEach { runCatching { it.release() } }
-        renderers.clear()
+        releaseRenderers()
         stageContainer.removeAllViews()
 
         val allParticipants = mutableListOf<Pair<Participant, Boolean>>()
@@ -547,25 +559,27 @@ class CallActivity : AppCompatActivity() {
         val activeTrack = (screenPub?.track as? VideoTrack) ?: (camPub?.track as? VideoTrack)
         val showVideo = activeTrack != null && (screenPub != null || participant.isCameraEnabled)
 
+        // Always place avatar underneath so there is never an empty black box before the first frame.
+        val avatar = TextView(this).apply {
+            text = (participant.name?.firstOrNull() ?: if (isLocal) displayName.firstOrNull() else 'Г')?.uppercaseChar()?.toString() ?: "Г"
+            textSize = 28f
+            typeface = Typeface.SERIF
+            gravity = Gravity.CENTER
+            setTextColor(Brand.WHITE_WARM)
+            background = Brand.roundedBg(Brand.DARK_AVATAR, 99, Brand.BORDER_CONTROL, 1, this@CallActivity)
+        }
+        tile.addView(avatar, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
+
         if (showVideo) {
             val renderer = TextureViewRenderer(this)
             room.initVideoRenderer(renderer)
+            renderer.setEnableHardwareScaler(true)
             if (isLocal && screenPub == null && cameraPosition == CameraPosition.FRONT) {
                 renderer.setMirror(true)
             }
             activeTrack!!.addRenderer(renderer)
-            renderers.add(renderer)
+            attachedRenderers.add(activeTrack to renderer)
             tile.addView(renderer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        } else {
-            val avatar = TextView(this).apply {
-                text = (participant.name?.firstOrNull() ?: if (isLocal) displayName.firstOrNull() else 'Г')?.uppercaseChar()?.toString() ?: "Г"
-                textSize = 28f
-                typeface = Typeface.SERIF
-                gravity = Gravity.CENTER
-                setTextColor(Brand.WHITE_WARM)
-                background = Brand.roundedBg(Brand.DARK_AVATAR, 99, Brand.BORDER_CONTROL, 1, this@CallActivity)
-            }
-            tile.addView(avatar, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
         }
 
         if (hasHand) {
@@ -877,8 +891,7 @@ class CallActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         if (callRecorder.isRecording) callRecorder.stop()
         CallForegroundService.stop(this)
-        renderers.forEach { runCatching { it.release() } }
-        renderers.clear()
+        releaseRenderers()
         runCatching { room.disconnect() }
         super.onDestroy()
     }

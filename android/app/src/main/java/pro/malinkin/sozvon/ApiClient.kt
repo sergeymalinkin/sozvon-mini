@@ -12,11 +12,11 @@ import java.net.URL
 object ApiClient {
     const val BASE_URL = "https://sozvon.malinkin.pro"
     private val BASE_URLS = listOf(
-        "https://sozvon.malinkin.pro",
         "https://sozvon-eu.malinkin.pro",
+        "https://sozvon.malinkin.pro",
     )
     @Volatile
-    private var activeBaseUrl: String = BASE_URL
+    private var activeBaseUrl: String = "https://sozvon-eu.malinkin.pro"
     val ROOM_ID_REGEX = Regex("^[a-z0-9]{4}-[a-z0-9]{4}$")
 
     data class TokenResponse(
