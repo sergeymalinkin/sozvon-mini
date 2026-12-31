@@ -42,6 +42,27 @@ object ApiClient {
         json.getString("id")
     }
 
+    fun currentEndpoint(): String = activeBaseUrl
+
+    suspend fun sendBugReport(
+        message: String,
+        contact: String,
+        appVersion: String,
+        device: String,
+        androidVersion: String,
+        roomId: String,
+    ) = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("message", message.trim())
+            .put("contact", contact.trim())
+            .put("appVersion", appVersion)
+            .put("device", device)
+            .put("androidVersion", androidVersion)
+            .put("roomId", roomId)
+            .put("endpoint", activeBaseUrl)
+        requestJsonWithFallback("POST", "/api/bug-report", payload)
+    }
+
     suspend fun fetchLivekitToken(roomId: String, name: String): TokenResponse = withContext(Dispatchers.IO) {
         val payload = JSONObject()
             .put("roomId", roomId)

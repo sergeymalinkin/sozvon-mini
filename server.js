@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const express = require('express');
@@ -208,6 +209,37 @@ app.post('/api/livekit/token', (req, res) => {
     roomId,
     maxPeers: MAX_PEERS_PER_ROOM,
   });
+});
+
+app.post('/api/bug-report', (req, res) => {
+  if (!checkRateLimit(req.headers['x-forwarded-for'] || req.socket.remoteAddress)) {
+    res.status(429).json({ error: 'Слишком много запросов. Подождите минуту.' });
+    return;
+  }
+  const message = sanitizeText(req.body?.message, 1500);
+  if (!message) {
+    res.status(400).json({ error: 'Опишите проблему в сообщении' });
+    return;
+  }
+  const entry = {
+    ts: new Date().toISOString(),
+    message,
+    contact: sanitizeText(req.body?.contact, 120),
+    appVersion: sanitizeText(req.body?.appVersion, 32),
+    device: sanitizeText(req.body?.device, 120),
+    androidVersion: sanitizeText(req.body?.androidVersion, 32),
+    roomId: sanitizeText(req.body?.roomId, 32),
+    endpoint: sanitizeText(req.body?.endpoint, 120),
+  };
+  try {
+    const dataDir = path.join(__dirname, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.appendFileSync(path.join(dataDir, 'bug-reports.jsonl'), `${JSON.stringify(entry)}\n`, 'utf8');
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error('Failed to save bug report:', err.message);
+    res.status(500).json({ error: 'Не удалось сохранить сообщение' });
+  }
 });
 
 app.get('/api/rooms/:id', (req, res) => {

@@ -191,24 +191,36 @@ class MainActivity : AppCompatActivity() {
         // Divider + footer info
         body.addView(View(this).apply { setBackgroundColor(Brand.LINE) }, matchWrap(height = dp(1), bottom = 12))
         body.addView(TextView(this).apply {
-            text = "• До 20 участников в одной комнате\n• Видео, звук, чат и поднятая рука\n• Сервер расположен в России (Москва)"
+            text = "• До 20 участников в одной комнате\n• Видео, звук, чат, поднятая рука и запись MP4\n• Без рекламы, трекеров и регистрации"
             textSize = 13f
             setTextColor(Brand.MUTED)
             setLineSpacing(dp(4).toFloat(), 1.0f)
         }, matchWrap(bottom = 10))
 
-        body.addView(TextView(this).apply {
-            text = "Поддержать проект и сервер ↗"
+        val footerLinks = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        footerLinks.addView(TextView(this).apply {
+            text = "Поддержать проект ↗"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Brand.OLIVE_DEEP)
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, dp(4), dp(18), dp(4))
             setOnClickListener {
                 runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yoomoney.ru/fundraise/1MEENF7AU7T.261227")))
                 }
             }
         })
+        footerLinks.addView(TextView(this).apply {
+            text = "Сообщить о баге"
+            textSize = 13f
+            setTextColor(Brand.MUTED)
+            setPadding(0, dp(4), 0, dp(4))
+            setOnClickListener { showBugReportDialog() }
+        })
+        body.addView(footerLinks)
 
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -331,6 +343,66 @@ class MainActivity : AppCompatActivity() {
                 }
             }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
+    private fun showBugReportDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(6))
+        }
+        val msgInput = EditText(this).apply {
+            hint = "Опишите, что произошло…"
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(Brand.INK)
+            setHintTextColor(Brand.MUTED)
+            background = Brand.roundedBg(Brand.CARD, 10, Brand.BORDER_CONTROL, 1, this@MainActivity)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val contactInput = EditText(this).apply {
+            hint = "Telegram или email (необязательно)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setTextColor(Brand.INK)
+            setHintTextColor(Brand.MUTED)
+            background = Brand.roundedBg(Brand.CARD, 10, Brand.BORDER_CONTROL, 1, this@MainActivity)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val infoView = TextView(this).apply {
+            val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")
+            text = "Автоматически приложим: v$ver · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
+            textSize = 11.5f
+            setTextColor(Brand.MUTED)
+            setPadding(0, dp(8), 0, 0)
+        }
+        wrap.addView(msgInput, matchWrap(bottom = 8))
+        wrap.addView(contactInput, matchWrap())
+        wrap.addView(infoView, matchWrap())
+
+        AlertDialog.Builder(this)
+            .setTitle("Сообщить о баге")
+            .setView(wrap)
+            .setPositiveButton("Отправить") { _, _ ->
+                val txt = msgInput.text.toString().trim()
+                if (txt.isEmpty()) {
+                    Toast.makeText(this, "Опишите проблему", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val contact = contactInput.text.toString().trim()
+                val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }.getOrDefault("")
+                val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
+                val room = CallActivity.activeRoomId.orEmpty()
+                lifecycleScope.launch {
+                    try {
+                        ApiClient.sendBugReport(txt, contact, ver, device, androidVer, room)
+                        Toast.makeText(this@MainActivity, "Спасибо! Сообщение отправлено.", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Не удалось отправить. Попробуйте позже.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun openCall(roomId: String) {
