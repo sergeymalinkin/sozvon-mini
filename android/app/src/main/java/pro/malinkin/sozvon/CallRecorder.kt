@@ -9,6 +9,8 @@ import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.DisplayMetrics
@@ -30,6 +32,8 @@ class CallRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var pfd: ParcelFileDescriptor? = null
     private var outputUri: Uri? = null
     private var legacyFile: File? = null
@@ -49,10 +53,26 @@ class CallRecorder(private val context: Context) {
         return 0L
     }
 
-    fun start(mediaProjection: MediaProjection, roomId: String): Boolean {
-        if (isRecording) return true
+    /**
+     * Returns null on success, or a human-readable error message on failure.
+     */
+    fun start(mediaProjection: MediaProjection, roomId: String, onStoppedBySystem: (() -> Unit)? = null): String? {
+        if (isRecording) return null
         return try {
             projection = mediaProjection
+            // Mandatory on Android 14+ (API 34/35) BEFORE createVirtualDisplay()!
+            val cb = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    mainHandler.post {
+                        if (isRecording) {
+                            onStoppedBySystem?.invoke()
+                        }
+                    }
+                }
+            }
+            projectionCallback = cb
+            mediaProjection.registerCallback(cb, mainHandler)
+
             val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
             val safeRoom = roomId.ifBlank { "room" }
             fileName = "sozvon-${safeRoom}-${stamp}.mp4"
@@ -112,15 +132,15 @@ class CallRecorder(private val context: Context) {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 mr.surface,
                 null,
-                null
+                mainHandler
             )
             mr.start()
             recorder = mr
             startedAtMs = System.currentTimeMillis()
-            true
-        } catch (_: Throwable) {
+            null
+        } catch (t: Throwable) {
             cleanupOnError()
-            false
+            t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
         }
     }
 
@@ -135,6 +155,11 @@ class CallRecorder(private val context: Context) {
 
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
+
+        projectionCallback?.let { cb ->
+            runCatching { projection?.unregisterCallback(cb) }
+        }
+        projectionCallback = null
 
         runCatching { projection?.stop() }
         projection = null
@@ -172,6 +197,10 @@ class CallRecorder(private val context: Context) {
         recorder = null
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
+        projectionCallback?.let { cb ->
+            runCatching { projection?.unregisterCallback(cb) }
+        }
+        projectionCallback = null
         runCatching { projection?.stop() }
         projection = null
         runCatching { pfd?.close() }

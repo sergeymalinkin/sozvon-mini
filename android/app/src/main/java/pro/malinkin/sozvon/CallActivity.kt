@@ -106,23 +106,31 @@ class CallActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK && data != null) {
             val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             CallForegroundService.enableMediaProjection(this, roomId) {
-                handler.post {
-                    val proj = runCatching { mgr.getMediaProjection(result.resultCode, data) }.getOrNull()
-                    if (proj == null) {
-                        Toast.makeText(this, "Не удалось начать запись", Toast.LENGTH_SHORT).show()
+                handler.postDelayed({
+                    val proj = try {
+                        mgr.getMediaProjection(result.resultCode, data)
+                    } catch (t: Throwable) {
                         CallForegroundService.setRecordingState(this, roomId, false)
-                        return@post
+                        showErrorDialog("Не удалось начать запись", t.message ?: t.javaClass.simpleName)
+                        return@postDelayed
                     }
-                    val ok = callRecorder.start(proj, roomId)
-                    if (ok) {
+                    if (proj == null) {
+                        CallForegroundService.setRecordingState(this, roomId, false)
+                        showErrorDialog("Не удалось начать запись", "Система не выдала разрешение на захват экрана.")
+                        return@postDelayed
+                    }
+                    val err = callRecorder.start(proj, roomId) {
+                        stopRecording()
+                    }
+                    if (err == null) {
                         playBeep(ToneGenerator.TONE_PROP_BEEP)
                         updateRecBar()
                         updateDockUi()
                     } else {
                         CallForegroundService.setRecordingState(this, roomId, false)
-                        Toast.makeText(this, "Ошибка запуска записи", Toast.LENGTH_SHORT).show()
+                        showErrorDialog("Ошибка запуска записи", err)
                     }
-                }
+                }, 150L)
             }
         }
     }
@@ -763,9 +771,25 @@ class CallActivity : AppCompatActivity() {
         if (callRecorder.isRecording) {
             stopRecording()
         } else {
-            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projectionLauncher.launch(mgr.createScreenCaptureIntent())
+            AlertDialog.Builder(this)
+                .setTitle("Запись созвона")
+                .setMessage("На следующем системном экране выберите «Показать весь экран» → «Далее» → «Начать». Файл сохранится в «Загрузки / Sozvon».")
+                .setPositiveButton("Начать") { _, _ ->
+                    val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                    projectionLauncher.launch(mgr.createScreenCaptureIntent())
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
         }
+    }
+
+    private fun showErrorDialog(title: String, message: String) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Понятно", null)
+            .show()
     }
 
     private fun stopRecording() {
