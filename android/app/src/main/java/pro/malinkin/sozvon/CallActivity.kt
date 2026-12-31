@@ -57,6 +57,9 @@ class CallActivity : AppCompatActivity() {
         const val EXTRA_ROOM_ID = "room_id"
         const val EXTRA_NAME = "display_name"
         private const val REQ_PERMS = 2001
+
+        @Volatile
+        var activeRoomId: String? = null
     }
 
     private data class ChatMsg(val author: String, val text: String, val isSelf: Boolean)
@@ -154,6 +157,7 @@ class CallActivity : AppCompatActivity() {
             finish()
             return
         }
+        activeRoomId = roomId
 
         callRecorder = CallRecorder(this)
         configureAudioForCall()
@@ -869,6 +873,7 @@ class CallActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         leaving = true
+        if (activeRoomId == roomId) activeRoomId = null
         handler.removeCallbacksAndMessages(null)
         if (callRecorder.isRecording) callRecorder.stop()
         CallForegroundService.stop(this)
