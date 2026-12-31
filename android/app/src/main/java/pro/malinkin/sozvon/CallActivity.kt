@@ -1,7 +1,9 @@
 package pro.malinkin.sozvon
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -9,12 +11,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -23,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -62,10 +69,13 @@ class CallActivity : AppCompatActivity() {
     private lateinit var countView: TextView
     private lateinit var timerView: TextView
     private lateinit var statusView: TextView
+    private lateinit var recBar: LinearLayout
+    private lateinit var recBarLabel: TextView
 
     private lateinit var micBtn: ImageButton
     private lateinit var camBtn: ImageButton
     private lateinit var flipBtn: ImageButton
+    private lateinit var recBtn: ImageButton
     private lateinit var handBtn: ImageButton
     private lateinit var chatBtn: ImageButton
     private lateinit var chatBadge: TextView
@@ -83,17 +93,52 @@ class CallActivity : AppCompatActivity() {
     private var startTimeMs = 0L
     private var cameraPosition = CameraPosition.FRONT
     private var connected = false
+    private var reconnecting = false
+    private var leaving = false
+    private var listenersStarted = false
+    private var reconnectAttempts = 0
+    private lateinit var callRecorder: CallRecorder
+
+    private val projectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            CallForegroundService.enableMediaProjection(this, roomId) {
+                handler.post {
+                    val proj = runCatching { mgr.getMediaProjection(result.resultCode, data) }.getOrNull()
+                    if (proj == null) {
+                        Toast.makeText(this, "Не удалось начать запись", Toast.LENGTH_SHORT).show()
+                        CallForegroundService.setRecordingState(this, roomId, false)
+                        return@post
+                    }
+                    val ok = callRecorder.start(proj, roomId)
+                    if (ok) {
+                        playBeep(ToneGenerator.TONE_PROP_BEEP)
+                        updateRecBar()
+                        updateDockUi()
+                    } else {
+                        CallForegroundService.setRecordingState(this, roomId, false)
+                        Toast.makeText(this, "Ошибка запуска записи", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
 
     private val timerRunnable = object : Runnable {
         override fun run() {
             val sec = ((System.currentTimeMillis() - startTimeMs) / 1000L).coerceAtLeast(0L)
             timerView.text = String.format("%02d:%02d", sec / 60L, sec % 60L)
+            if (callRecorder.isRecording) updateRecBar()
             handler.postDelayed(this, 1000L)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         roomId = intent.getStringExtra(EXTRA_ROOM_ID).orEmpty()
         displayName = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "Гость" }
@@ -101,6 +146,9 @@ class CallActivity : AppCompatActivity() {
             finish()
             return
         }
+
+        callRecorder = CallRecorder(this)
+        configureAudioForCall()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -174,6 +222,35 @@ class CallActivity : AppCompatActivity() {
         }
         root.addView(statusView)
 
+        // Full-width recording indicator bar (hidden until recording starts)
+        recBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Brand.ACCENT)
+            setPadding(dp(14), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+        }
+        recBar.addView(View(this).apply {
+            background = Brand.roundedBg(Brand.WHITE_WARM, 99, ctx = this@CallActivity)
+        }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
+        recBarLabel = TextView(this).apply {
+            text = "Идёт запись 00:00"
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Brand.WHITE_WARM)
+        }
+        recBar.addView(recBarLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        recBar.addView(TextView(this).apply {
+            text = "Стоп"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Brand.ACCENT)
+            background = Brand.roundedBg(Brand.WHITE_WARM, 8, ctx = this@CallActivity)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setOnClickListener { stopRecording() }
+        })
+        root.addView(recBar)
+
         // Stage
         stageContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -197,6 +274,7 @@ class CallActivity : AppCompatActivity() {
         micBtn = makeDockIconBtn(R.drawable.ic_mic_on, "Микрофон") { toggleMic() }
         camBtn = makeDockIconBtn(R.drawable.ic_cam_on, "Камера") { toggleCam() }
         flipBtn = makeDockIconBtn(R.drawable.ic_cam_flip, "Переключить камеру") { switchCamera() }
+        recBtn = makeDockIconBtn(R.drawable.ic_rec, "Запись созвона") { toggleRecording() }
         handBtn = makeDockIconBtn(R.drawable.ic_hand, "Поднять руку") { toggleHand() }
 
         chatBtn = makeDockIconBtn(R.drawable.ic_chat, "Чат") { openChatDialog() }
@@ -216,13 +294,13 @@ class CallActivity : AppCompatActivity() {
             rightMargin = dp(4)
         })
 
-        val leaveBtn = makeDockIconBtn(R.drawable.ic_hangup, "Выйти из звонка") { finish() }.apply {
+        val leaveBtn = makeDockIconBtn(R.drawable.ic_hangup, "Выйти из звонка") { leaveCall() }.apply {
             background = Brand.roundedBg(Brand.ACCENT, 11, ctx = this@CallActivity)
         }
 
-        listOf<View>(micBtn, camBtn, flipBtn, handBtn, chatSlot, leaveBtn).forEachIndexed { idx, v ->
-            val lp = LinearLayout.LayoutParams(0, dp(48), 1f)
-            if (idx > 0) lp.leftMargin = dp(6)
+        listOf<View>(micBtn, camBtn, flipBtn, recBtn, handBtn, chatSlot, leaveBtn).forEachIndexed { idx, v ->
+            val lp = LinearLayout.LayoutParams(0, dp(46), 1f)
+            if (idx > 0) lp.leftMargin = dp(5)
             dock.addView(v, lp)
         }
         dockWrap.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -235,13 +313,30 @@ class CallActivity : AppCompatActivity() {
         updateDockUi()
 
         if (hasMediaPermissions()) {
+            CallForegroundService.start(this, roomId)
             connectRoom()
         } else {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
-                REQ_PERMS
-            )
+            val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            ActivityCompat.requestPermissions(this, perms.toTypedArray(), REQ_PERMS)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!leaving && !connected && !reconnecting && hasMediaPermissions()) {
+            scheduleReconnect(delayMs = 300L)
+        }
+    }
+
+    private fun configureAudioForCall() {
+        runCatching {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn = true
         }
     }
 
@@ -257,35 +352,53 @@ class CallActivity : AppCompatActivity() {
             micEnabled = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             camEnabled = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             updateDockUi()
+            CallForegroundService.start(this, roomId)
             connectRoom()
         }
     }
 
     private fun connectRoom() {
+        if (leaving) return
+        reconnecting = true
         lifecycleScope.launch {
-            launch {
-                room.events.collect { event ->
-                    when (event) {
-                        is RoomEvent.ParticipantConnected,
-                        is RoomEvent.ParticipantDisconnected,
-                        is RoomEvent.TrackSubscribed,
-                        is RoomEvent.TrackUnsubscribed,
-                        is RoomEvent.TrackMuted,
-                        is RoomEvent.TrackUnmuted,
-                        is RoomEvent.TrackPublished,
-                        is RoomEvent.TrackUnpublished -> {
-                            rebuildStage()
+            if (!listenersStarted) {
+                listenersStarted = true
+                launch {
+                    room.events.collect { event ->
+                        when (event) {
+                            is RoomEvent.ParticipantConnected,
+                            is RoomEvent.ParticipantDisconnected,
+                            is RoomEvent.TrackSubscribed,
+                            is RoomEvent.TrackUnsubscribed,
+                            is RoomEvent.TrackMuted,
+                            is RoomEvent.TrackUnmuted,
+                            is RoomEvent.TrackPublished,
+                            is RoomEvent.TrackUnpublished -> {
+                                rebuildStage()
+                            }
+                            is RoomEvent.DataReceived -> {
+                                handleDataReceived(event.participant, event.data)
+                            }
+                            is RoomEvent.Reconnecting -> {
+                                reconnecting = true
+                                showStatus("Переподключение…", Brand.OLIVE_SOFT, Brand.OLIVE_DEEP)
+                            }
+                            is RoomEvent.Reconnected -> {
+                                connected = true
+                                reconnecting = false
+                                reconnectAttempts = 0
+                                statusView.visibility = View.GONE
+                                rebuildStage()
+                            }
+                            is RoomEvent.Disconnected -> {
+                                connected = false
+                                reconnecting = false
+                                if (!leaving) {
+                                    scheduleReconnect(delayMs = 1500L)
+                                }
+                            }
+                            else -> Unit
                         }
-                        is RoomEvent.DataReceived -> {
-                            handleDataReceived(event.participant, event.data)
-                        }
-                        is RoomEvent.Disconnected -> {
-                            statusView.visibility = View.VISIBLE
-                            statusView.setBackgroundColor(Brand.ACCENT_SOFT)
-                            statusView.setTextColor(Brand.ACCENT)
-                            statusView.text = "Соединение прервано"
-                        }
-                        else -> Unit
                     }
                 }
             }
@@ -294,17 +407,60 @@ class CallActivity : AppCompatActivity() {
                 val tokenResp = ApiClient.fetchLivekitToken(roomId, displayName)
                 room.connect(url = tokenResp.url, token = tokenResp.token)
                 connected = true
+                reconnecting = false
+                reconnectAttempts = 0
                 statusView.visibility = View.GONE
                 if (micEnabled) runCatching { room.localParticipant.setMicrophoneEnabled(true) }
                 if (camEnabled) runCatching { room.localParticipant.setCameraEnabled(true) }
                 rebuildStage()
             } catch (e: Exception) {
-                statusView.visibility = View.VISIBLE
-                statusView.setBackgroundColor(Brand.ACCENT_SOFT)
-                statusView.setTextColor(Brand.ACCENT)
-                statusView.text = e.message ?: "Не удалось подключиться"
+                connected = false
+                reconnecting = false
+                if (!leaving) {
+                    showStatus(e.message ?: "Не удалось подключиться — повторяем…", Brand.ACCENT_SOFT, Brand.ACCENT)
+                    if (reconnectAttempts < 3) {
+                        scheduleReconnect(delayMs = 2500L * (reconnectAttempts + 1))
+                    }
+                }
             }
         }
+    }
+
+    private fun scheduleReconnect(delayMs: Long) {
+        if (leaving || reconnecting || connected) return
+        if (reconnectAttempts >= 4) {
+            showStatus("Связь потеряна. Нажмите, чтобы переподключиться", Brand.ACCENT_SOFT, Brand.ACCENT)
+            statusView.setOnClickListener {
+                reconnectAttempts = 0
+                showStatus("Переподключение…", Brand.OLIVE_SOFT, Brand.OLIVE_DEEP)
+                connectRoom()
+            }
+            return
+        }
+        reconnectAttempts += 1
+        showStatus("Переподключение… ($reconnectAttempts)", Brand.OLIVE_SOFT, Brand.OLIVE_DEEP)
+        handler.postDelayed({
+            if (!leaving && !connected && !reconnecting) {
+                connectRoom()
+            }
+        }, delayMs)
+    }
+
+    private fun showStatus(text: String, bg: Int, fg: Int) {
+        statusView.visibility = View.VISIBLE
+        statusView.setBackgroundColor(bg)
+        statusView.setTextColor(fg)
+        statusView.text = text
+    }
+
+    private fun leaveCall() {
+        leaving = true
+        if (callRecorder.isRecording) {
+            callRecorder.stop()
+            CallForegroundService.setRecordingState(this, roomId, false)
+        }
+        CallForegroundService.stop(this)
+        finish()
     }
 
     private fun rebuildStage() {
@@ -592,12 +748,73 @@ class CallActivity : AppCompatActivity() {
         handBtn.background = Brand.roundedBg(if (handRaised) Brand.OLIVE_SOFT else Brand.PAPER, 11, if (handRaised) Brand.OLIVE else Brand.LINE, 1, this)
         handBtn.imageTintList = ColorStateList.valueOf(if (handRaised) Brand.OLIVE_DEEP else Brand.INK)
 
+        val isRec = callRecorder.isRecording
+        recBtn.background = Brand.roundedBg(if (isRec) Brand.ACCENT_SOFT else Brand.PAPER, 11, if (isRec) Brand.ACCENT else Brand.LINE, 1, this)
+
         if (unreadCount > 0) {
             chatBadge.text = if (unreadCount > 9) "9+" else unreadCount.toString()
             chatBadge.visibility = View.VISIBLE
         } else {
             chatBadge.visibility = View.GONE
         }
+    }
+
+    private fun toggleRecording() {
+        if (callRecorder.isRecording) {
+            stopRecording()
+        } else {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }
+    }
+
+    private fun stopRecording() {
+        val result = callRecorder.stop()
+        CallForegroundService.setRecordingState(this, roomId, false)
+        recBar.visibility = View.GONE
+        updateDockUi()
+        if (result == null) {
+            Toast.makeText(this, "Запись слишком короткая или пустая", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mb = String.format("%.1f МБ", result.sizeBytes / (1024f * 1024f))
+        AlertDialog.Builder(this)
+            .setTitle("Запись готова")
+            .setMessage("Файл сохранён в ${result.locationLabel}:\n${result.fileName}\nРазмер: $mb")
+            .setPositiveButton("Воспроизвести") { _, _ -> openRecordedVideo(result.uri) }
+            .setNeutralButton("Поделиться") { _, _ -> shareRecordedVideo(result.uri) }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun updateRecBar() {
+        if (!callRecorder.isRecording) {
+            recBar.visibility = View.GONE
+            return
+        }
+        recBar.visibility = View.VISIBLE
+        val sec = callRecorder.elapsedSeconds
+        val mb = callRecorder.currentSizeBytes() / (1024f * 1024f)
+        recBarLabel.text = String.format("Идёт запись %02d:%02d · %.1f МБ", sec / 60L, sec % 60L, mb)
+    }
+
+    private fun openRecordedVideo(uri: Uri) {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "video/mp4")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(viewIntent) }.onFailure {
+            Toast.makeText(this, "Не найден видеоплеер для открытия", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareRecordedVideo(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Поделиться записью"))
     }
 
     private fun shareInvite() {
@@ -627,7 +844,10 @@ class CallActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(timerRunnable)
+        leaving = true
+        handler.removeCallbacksAndMessages(null)
+        if (callRecorder.isRecording) callRecorder.stop()
+        CallForegroundService.stop(this)
         renderers.forEach { runCatching { it.release() } }
         renderers.clear()
         runCatching { room.disconnect() }
