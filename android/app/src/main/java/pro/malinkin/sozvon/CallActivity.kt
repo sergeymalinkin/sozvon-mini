@@ -253,8 +253,8 @@ class CallActivity : AppCompatActivity() {
                         is RoomEvent.TrackUnsubscribed,
                         is RoomEvent.TrackMuted,
                         is RoomEvent.TrackUnmuted,
-                        is RoomEvent.LocalTrackPublished,
-                        is RoomEvent.LocalTrackUnpublished -> {
+                        is RoomEvent.TrackPublished,
+                        is RoomEvent.TrackUnpublished -> {
                             rebuildStage()
                         }
                         is RoomEvent.DataReceived -> {
